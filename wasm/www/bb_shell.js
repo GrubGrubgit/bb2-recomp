@@ -214,6 +214,7 @@
   function loadNum(k, d) { try { var v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? v : d; } catch (e) { return d; } }
 
   // Gamepads: standard mapping, gamepad i drives seat i (5 seats, multitap on port 2).
+  // Buttons plus left-stick axes (deadzone 0.35) so stick-first controllers work.
   function readGamepads() {
     var out = [0, 0, 0, 0, 0];
     var gps = [];
@@ -222,7 +223,7 @@
       var gp = gps[i];
       if (!gp || !gp.connected) continue;
       var w = 0;
-      var b = gp.buttons;
+      var b = gp.buttons || [];
       function pb(n) { return b[n] && b[n].pressed; }
       if (pb(1)) w |= 0x01;   // B
       if (pb(0)) w |= 0x100;  // A
@@ -236,6 +237,15 @@
       if (pb(15)) w |= 0x80;  // Right
       if (pb(4)) w |= 0x400;  // L
       if (pb(5)) w |= 0x800;  // R
+      try {
+        var ax = gp.axes || [];
+        if (ax.length >= 2) {
+          if (ax[0] < -0.35) w |= 0x40;
+          else if (ax[0] > 0.35) w |= 0x80;
+          if (ax[1] < -0.35) w |= 0x10;
+          else if (ax[1] > 0.35) w |= 0x20;
+        }
+      } catch (axe) {}
       out[i] = w & 0xfff;
     }
     return out;
@@ -249,9 +259,20 @@
   }
   function refreshPadList() {
     var padsEl = $('padsEl');
+    var gps0 = [];
+    try { gps0 = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e0) {}
+    try {
+      for (var s = 0; s < 5; s++) {
+        var el = document.getElementById('pad' + s);
+        if (!el) continue;
+        var gg = gps0[s];
+        var tag = (gg && gg.connected) ? '[' + s + ']' : '-';
+        el.textContent = 'P' + (s + 1) + ' ' + (s === 0 ? 'kb/tch/' + tag : tag);
+      }
+    } catch (e2) {}
     if (!padsEl) return;
     try {
-      var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      var gps = gps0;
       var names = [];
       for (var i = 0; i < gps.length; i++) {
         var g = gps[i];
@@ -510,6 +531,10 @@
   try {
     var rpb = $('refreshPadsBtn');
     if (rpb) rpb.addEventListener('click', refreshPadList);
+    try {
+      window.addEventListener('gamepadconnected', refreshPadList);
+      window.addEventListener('gamepaddisconnected', refreshPadList);
+    } catch (e2) {}
     refreshPadList();
   } catch (e) {}
 
