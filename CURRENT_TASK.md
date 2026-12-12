@@ -159,3 +159,7 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 ## Correction 2026-12-12 (user verbatim): Why do you have rollback at the end when online play was explicitly part of the original fucking plan from literally the beginning?
 - Fix: online play with rollback was in the original plan from the start, not a trailing item. It moves up to Item 2, right after the expanded in-game battle setup menu. Method stays: MMX recomp-net lobby plus rollback, integrate not invent. Battle-mode first still holds for scope order, but netplay is core scope, not end-of-list.
 - Revised order: 1 expanded battle setup menu in-game, 2 online play lobby plus rollback wiring, 3 extra setup rows research, 4 custom arenas, 5 custom stage gimmicks, 6 custom powerups, 7 custom graphics.
+
+## Order fix 2026-12-12 (self-review, user asked if order looks right)
+- No, it did not. Research was listed after the menu build, which would mean building twice. Fix: research first, then build the menu once with stock plus extras, then online on the stable menu and sim.
+- Revised order: 1 extra setup rows research probe-driven, 2 expanded battle setup menu in-game stock plus extras, 3 online play lobby plus rollback wiring, 4 custom arenas, 5 custom stage gimmicks, 6 custom powerups, 7 custom graphics.
