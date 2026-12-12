@@ -143,3 +143,15 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Output: candidate extra rows with proven bytes, then build them into the expanded in-game setup menu.
 
 ## User list entries 2026-12-12 (verbatim): editor scope is custom arenas, custom stage gimmicks, custom graphics, custom powerups. Plus expanded battle setup menu (in-game, replacing game menu; EX SETUP battle config is one enhancement inside it). Font/text extraction was step one. Researching the rest is my job.
+
+## Working plan 2026-12-12 (user demanded project management)
+- Correction: SRAM and save-blob talk is struck from the active plan. Zero relevance to battle mode. Handoffs carry battle scope only.
+- Goal: freestanding wasm32 BB2 USA battle-mode-first port, house JS shell, player ROM. BM1 out, BM3-5 later. Rollback later.
+- Item 1: expanded battle setup menu, in-game replacing stock options flow. Stock 4 bytes first: 1CA5 COM LEVEL 0-8, 1CA7 BATTLE 0-4, 1CA9 TIME 0-4, 1CAB G-BOMBER 0-1, cursor 1CCB, wrap both ways, 120f lockout, freeze sim while open, game font tiles 256 plus from ROM offset 0xB4D56 on BG1 map 0x4000. Gate: enters and exits through real menu path, values persist into match, closed-loop hashes unchanged when untouched.
+- Item 2: research extra setup rows, probe-driven only. Targets: per-seat MAN COM bytes at char select, stage-select byte, SINGLE TAG flag, neighbors of 1CA5 to 1CAB. Method: full WRAM diff across menu positions. Gate: candidate rows need proven bytes before build.
+- Item 3: custom arenas. Map stage layout data for 8 stages via live VRAM BG-map captures per stage, then format doc, then editor path. Gate: per-stage captures that differ by stage.
+- Item 4: custom stage gimmicks. Identify per-stage hazard and event triggers from ROM and probe behavior. Gate: trigger list with addresses or behavior proof.
+- Item 5: custom graphics. Tile and palette swap path that works with the wasm slice as built. Gate: one swapped tile rendered in-match.
+- Item 6: custom powerups. Item spawn tables and rates. Gate: table addresses plus one changed rate proven in-match.
+- Order: 1, 2, 3, 4, 6, 5. No invented rows, no overlay resurrection, no SRAM detours.
+- Tracking: this device file is the plan. Update it on every scope change before acting. Commits stay small, pushed, tree clean. ROM never committed. src gen never edited.
