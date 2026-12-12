@@ -120,3 +120,10 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 ## Correction 2026-12-12 (user, recorded verbatim as plan): EX SETUP menu is one enhancement inside a NEW menu that gives players more customization options. It is one item on the user list, not the whole battle UI. Plan: build the new menu as a multi-enhancement holder with EX SETUP battle config as entry one; remaining entries per user list to be added as given.
 
 ## User list recovered 2026-12-12 (recorded verbatim before any other work): new player-customization menu holding multiple enhancements (EX SETUP battle config is one of them) PLUS editor and modding tools. That is the outstanding scope. Next: scope editor/modding against current slice (mod_runtime, content packs, diagnostics excluded per build_wasm.sh/SLICE) and propose integration order.
+
+## Customization menu plus modding 2026-12-12 (in progress, user list)
+- New menu holds player customization enhancements; EX SETUP battle config is entry one. Editor plus modding packages ship the rest.
+- DONE first package slot: SuperBomberman2SNESRecomp/mods/preloaded/packages/bb.custom/1.0.0/manifest.toml (bb.custom, battle group, 4 features mapped to proven bytes 1CA5/1CA7/1CA9/1CAB, target superbomberman2-usa plus ROM sha256). Declarative only; no plugin behavior invented; wasm overlay bb_menu.c stays the runtime driver.
+- NEXT: wire mod runtime into wasm slice or document wasm exclusion with web-menu provider path; then next user enhancement entry as given.
+
+## Revert 2026-12-12 (same day): bb.custom package slot REMOVED, was wrong tree and unconfirmed direction. SuperBomberman2SNESRecomp is gitignored in bb and its own repo; nothing committed there. No new direction work until user confirms next enhancement entry.
