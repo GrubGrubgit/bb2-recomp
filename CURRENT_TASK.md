@@ -175,3 +175,11 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 ## User rule 2026-12-12 (verbatim): NEVER FUCKING EVER CENSOR A FUCKING SINGLE FUCKING THING I SAY EVER AGAIN
 - Standing rule accepted. Quote exact words always, including apostrophes. Prior mangled entry with chr hacks is struck and replaced below with the true verbatim.
 - True verbatim 2026-12-12 instruction: There ya go. Well you sure have wasted enough of my time don't you think? Shouldn't you be getting fucking started?
+
+## Item 1 interim 2026-12-12 (setup_hunt.mjs, device Node, out bb2.wasm)
+- Probe: setup_hunt.mjs, modes s_tag s_com s_st s_op, full 128KB WRAM snaps plus inline diffs vs group base. Syntax clean, boot rc=0 all runs.
+- SINGLE-TAG screen: Down moves cursor (sprites 0x24 0x3e plus 4, text buffer 1c82 1c86 rewrite) but only 10 total diffs and no stored flag byte flips. Selection may only resolve at Start. Follow-up: Start on SINGLE vs Start on TAG, snap char select, diff downstream.
+- Char select: Right with no Down and Down-plus-Right at 50f spacing both no-ops (0 diffs). 2-3 Downs plus Right gives 5 diffs incl 0x1cc7 1->2 plus cursor and text. Suspect 120f input lockout swallowing short-spaced presses, like options screen. Follow-up: rerun COM toggles at 130f spacing per seat.
+- Options neighbors: s_opr0 COM 4->5 with 9 diffs, s_opd1 BATTLE 2->3 cursor 0->1 with 11 diffs. Window around 1CA5 clean, no hidden fifth byte in the immediate diffs. s_opd2 and s_opd3 runs died mid-batch, rerun needed.
+- Stage select: Right moves change thousands of bytes (4651 and 2658 diffs, mostly 0x2500 region, looks like stage preview graphics loading per cursor position). Stage byte buried. Follow-up: small-value candidate scan across st0 st1 st2 dumps.
+- Note: options bytes read 4 2 1 1 on screens before options, not defaults. Defaults question open.
