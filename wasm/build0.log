@@ -1,0 +1,43 @@
+In file included from /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/runner/src/snes/tier2_capture.c:11:
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:13:9: warning: 'ENOMEM' macro redefined [-Wmacro-redefined]
+   13 | #define ENOMEM 8
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:7:9: note: previous definition is here
+    7 | #define ENOMEM 4
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:14:9: warning: 'EINVAL' macro redefined [-Wmacro-redefined]
+   14 | #define EINVAL 9
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:6:9: note: previous definition is here
+    6 | #define EINVAL 3
+      |         ^
+2 warnings generated.
+In file included from /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/external/shared-cores/recomp-persistence-core/src/atomic_file.c:7:
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:13:9: warning: 'ENOMEM' macro redefined [-Wmacro-redefined]
+   13 | #define ENOMEM 8
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:7:9: note: previous definition is here
+    7 | #define ENOMEM 4
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:14:9: warning: 'EINVAL' macro redefined [-Wmacro-redefined]
+   14 | #define EINVAL 9
+      |         ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/shim/errno.h:6:9: note: previous definition is here
+    6 | #define EINVAL 3
+      |         ^
+2 warnings generated.
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:168:74: warning: while loop has empty body [-Wempty-body]
+  168 | char *strcpy(char *d, const char *s) { char *r = d; while ((*d++ = *s++)); return r; }
+      |                                                                          ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:168:74: note: put the semicolon on a separate line to silence this warning
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:169:92: warning: while loop has empty body [-Wempty-body]
+  169 | char *strncpy(char *d, const char *s, size_t n) { char *r = d; while (n-- && (*d++ = *s++)); return r; }
+      |                                                                                            ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:169:92: note: put the semicolon on a separate line to silence this warning
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:186:1: error: expected identifier or '('
+  186 | '||c=='
+      | ^
+/data/data/com.termux/files/home/storage/AiAgent/bb/wasm/bb_wasm_api.c:187:17: warning: missing terminating ' character [-Winvalid-pp-token]
+  187 | '||c=='<U+000C>'||c=='<U+000B>'; }
+      |                               ^
+3 warnings and 1 error generated.

@@ -1,0 +1,25 @@
+# BB2 wasm slice: snesrecomp sources compiled with clang --target=wasm32-unknown-unknown.
+# Framework root: ../SuperBomberman2SNESRecomp/snesrecomp ; game root: ../SuperBomberman2SNESRecomp
+# INCLUDE (C only; no desktop/, no launcher, no netplay lobby, no lua, no C++):
+#   game: src/gen/*.c (bank00/40/80/c0_v2, dispatch_v2, module_v2, source_reads_v2, unresolved_stubs_v2)
+#         src/gen_stubs.c src/game_rtl.c src/host_contract.c
+#   runner: common_cpu_infra.c common_rtl.c program_module.c program_sources.c
+#         rom_image_verify.c rom_identity.c sha1.c sha256.c crc32.c snapshot_guard.c
+#         generic_frame_driver.c beam_frame_driver.c beam_frame_driver_state.c
+#         content_variant.c variant_selector.c cpu_state.c guarded_patch.c util.c
+#         host_report.c audio_report.c execution_mode.c state_dump.c cpu_trace.c (flag-gated)
+#         mod_audio.c mod_hook.c mod_provider_compose.c mod_operand.c host_mesh.c host_mesh_builder.c
+#         snes/apu.c snes/cart.c snes/cpu.c snes/dma.c snes/dsp.c snes/dsp_clock.c snes/dsp1.c snes/dsp1_hle.c
+#         snes/joypad.c snes/audio_shadow.c snes/dsp_shadow.c snes/msu1.c snes/color_lut.c
+#         snes/ppu.c snes/ppu_legacy.c snes/hd_jobs.c snes/snes.c snes/snes_other.c snes/spc.c
+#         snes/interp816.c snes/interp_bridge.c snes/cx4.c snes/sa1.c snes/sdd1.c snes/superfx.c
+#         snes/last_cycle.c snes/ws_shadow.c snes/metatile_background.c snes/tier2_capture.c
+#   adapter: bb_wasm_api.c (this dir: libc stubs + allocator + stdio null-sink + exported contract)
+# EXCLUDE: runner/src/desktop/* recomp-ui/* netplay/* lobby/* lua_bridge.c debug_server.c
+#         render_workers.c data_pack.cpp mod_runtime.cpp content_helper.cpp snes_text_xlate.cpp
+#         diagnostics/* (trace/replay writers) config/keybinds/launcher/rom_patch host_paths? (verify at compile)
+# OPEN PLUMB POINTS (resolve during compile iteration):
+#   P1 pixel producer: which call turns the raster journal into BGRA (SDL path uses texture lock; need direct buffer).
+#   P2 RtlRunFrame input word packing for seats 0-1 (verify bit order vs snes/joypad.h).
+#   P3 save blob API choice (snapshot_guard vs state_dump) — after first boot frame.
+#   P4 file I/O calls in slice (config/post_mortem/logging) — null-sink or stub out.

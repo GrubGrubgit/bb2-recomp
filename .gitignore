@@ -1,0 +1,7 @@
+*.sfc
+*.smc
+*.ppm
+*.bin
+*.o
+*.tmp
+/SuperBomberman2SNESRecomp/

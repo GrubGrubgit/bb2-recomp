@@ -1,0 +1,93 @@
+== Probing ROM ==
+  title (header):   SUPER BOMBERMAN2
+  mapping / region: hirom / USA (North America)
+  coprocessor:      none
+  size:             1024 KiB ROM, 0 KiB SRAM
+  crc32 / sha256:   9c1f11e4 / 0a4b4a783a7faf6ada3e1326ecf85de77e8c2a171659b42a78a1fae43f806ca6
+== New SNES project ==
+  repo:       /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp
+  title:      Super Bomberman 2
+  rom:        Super Bomberman 2 (USA).sfc (hirom, USA, crc32 9c1f11e4)
+  zip prefix: superbomberman2
+  players:    4 (multitap: port2)
+  netplay:    0 (rollback engine included with netplay)
+  recomp-ui:  master (boxart + metadata fetched: 0)
+  mods:       on (always: loader, Mods page, netplay mod-set gate)
+  CI:         1
+  generate:   1 (build: 0)
+  github:     no (local repo only)
+== Checking framework remotes ==
+  ok  snesrecomp -> https://github.com/mstan/snesrecomp.git
+  ok  recomp-ui -> https://github.com/mstan/recomp-ui.git
+== Creating layout ==
+== Seeding analysis config ==
+  No boxart in the project. To add your own, place it at:
+    launcher_assets/img/boxart.tga   (32-bit uncompressed TGA; the launcher's art)
+    launcher_assets/img/boxart.png   (optional copy for the README)
+  It is staged beside the executable on the next build.
+== Adding submodules ==
+Submodule 'external/shared-cores/recomp-diagnostics-core' (https://github.com/mstan/recomp-diagnostics-core.git) registered for path 'snesrecomp/external/shared-cores/recomp-diagnostics-core'
+Submodule 'external/shared-cores/recomp-input-core' (https://github.com/mstan/recomp-input-core.git) registered for path 'snesrecomp/external/shared-cores/recomp-input-core'
+Submodule 'external/shared-cores/recomp-mod-core' (https://github.com/mstan/recomp-mod-core.git) registered for path 'snesrecomp/external/shared-cores/recomp-mod-core'
+Submodule 'external/shared-cores/recomp-persistence-core' (https://github.com/mstan/recomp-persistence-core.git) registered for path 'snesrecomp/external/shared-cores/recomp-persistence-core'
+Submodule 'lib/recomp-net' (https://github.com/RetroPortingToolKit/recomp-net.git) registered for path 'snesrecomp/lib/recomp-net'
+Submodule 'lib/retcomm-rbengine' (https://github.com/RetroPortingToolKit/rbengine.git) registered for path 'snesrecomp/lib/retcomm-rbengine'
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/external/shared-cores/recomp-diagnostics-core'...
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/external/shared-cores/recomp-input-core'...
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/external/shared-cores/recomp-mod-core'...
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/external/shared-cores/recomp-persistence-core'...
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/lib/recomp-net'...
+Cloning into '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/snesrecomp/lib/retcomm-rbengine'...
+Submodule path 'snesrecomp/external/shared-cores/recomp-diagnostics-core': checked out 'd68c0783fa2b0c262ef36323b6abb54ce6417211'
+Submodule path 'snesrecomp/external/shared-cores/recomp-input-core': checked out '9eb46f920365d14f544c28b653cfe07e21687670'
+Submodule path 'snesrecomp/external/shared-cores/recomp-mod-core': checked out '7bf874d692243bba04edba9c277bb6b28153a5d8'
+Submodule path 'snesrecomp/external/shared-cores/recomp-persistence-core': checked out '6d5d4a17284a1871087d6c06575c505b8de29ba2'
+Submodule path 'snesrecomp/lib/recomp-net': checked out '7a4d330ecf995b881d167234da3c0b01675fd512'
+Submodule path 'snesrecomp/lib/retcomm-rbengine': checked out '2a03e73693acee0fb78076ea058642c931bef12e'
+== Rendering from the pinned framework (5307c635) ==
+   (this wizard's own templates differ from the pinned framework's;
+    the pinned ones win -- they match the runtime the project builds)
+== Framework pins ==
+snesrecomp=5307c635483a65ed007d696549e7ed7af9a90a81
+recomp-ui=cd56e05b7fc41c590b3fc583800bcbc881ae7f74
+recomp-net=7a4d330ecf995b881d167234da3c0b01675fd512
+retcomm-rbengine=2a03e73693acee0fb78076ea058642c931bef12e
+== Committed scaffold ==
+== Generating src/gen ==
+Verifying ROM Super Bomberman 2 (USA).sfc
+Analyzing ROM and generating C into /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/src/gen
+v2_sync_funcs_h: wrote 0 declarations to /data/data/com.termux/files/usr/tmp/snesrecomp-funcs-h-4d5qp0rt/funcs.h
+symbols: synchronized 2 function labels (0 AOT requests) from /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/recomp/symbols.toml
+analysis: building the native analyzer (snesrecomp-analyze)
+usage: v2_emit.py [-h] --rom ROM --cfg-dir CFG_DIR --out-dir OUT_DIR
+                  [--source-root SOURCE_ROOT]
+                  [--profile-manifest PROFILE_MANIFEST]
+                  [--legacy-profile-rom-sha256 LEGACY_PROFILE_ROM_SHA256]
+                  [--generation-recipe-digest GENERATION_RECIPE_DIGEST]
+                  [--historical-profile-manifest HISTORICAL_PROFILE_MANIFEST]
+                  [--cfg-roots] [--module-id MODULE_ID]
+                  [--module-prefix MODULE_PREFIX] [--region-paced]
+                  [--aot-resume] [--no-host-root-scan]
+                  [--host-alias-header HOST_ALIAS_HEADER]
+                  [--disassembly-entry-modes] [--no-hle]
+                  [--image-overlay IMAGE_OVERLAY]
+                  [--image-overlay-sha256 IMAGE_OVERLAY_SHA256]
+                  [--image-original-sha256 IMAGE_ORIGINAL_SHA256]
+                  [--max-insns MAX_INSNS] [--max-nodes MAX_NODES]
+                  [--instruction-blocks]
+                  [--analysis-backend {auto,native,python}]
+                  [--no-link-closure-check]
+                  [--bank-shard-threshold-kib BANK_SHARD_THRESHOLD_KIB]
+                  [--bank-shard-pc-span BANK_SHARD_PC_SPAN]
+v2_emit.py: error: could not build the native analyzer (needs the Rust toolchain; run `python tools/build_native_analyzer.py`): usage: build_native_analyzer.py [-h] [--test] [--debug]
+build_native_analyzer.py: error: Cargo is not installed; install Rust from https://rustup.rs/ or use a prebuilt CI/release artifact
+regen_project: source generation failed (exit 2)
+warning: generation failed — fix recomp/ and re-run tools/regen.sh
+
+Ready: /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp
+
+Next:
+  cd '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp'
+  bash tools/regen.sh   # uses the ROM recorded in rom.cfg
+  cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+  $EDITOR src/game_rtl.c       # the port starts here

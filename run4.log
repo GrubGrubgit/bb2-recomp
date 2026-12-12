@@ -1,0 +1,11 @@
+[snesrecomp] session pid=734; console=off
+[host +0.000s] host_report: Super Bomberman 2 0.1.0
+[Launcher] Config/saves anchored to '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/build/'.
+[host +0.001s] config dir anchored: /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/build (exe-dir anchor: ok)
+[host +0.001s] config parsed: output=0 new_renderer=0 scale=3 fullscreen=0 audio=1 freq=32000 samples=512
+[Launcher] ROM: /data/data/com.termux/files/home/storage/AiAgent/supmet/rom/bb2/Super Bomberman 2 (USA).sfc
+[host +0.064s] rom resolved: /data/data/com.termux/files/home/storage/AiAgent/supmet/rom/bb2/Super Bomberman 2 (USA).sfc
+
+*** CRASH (signal 11) in recomp func: (none) ***
+  CpuState: A=0000 X=0000 Y=0000 S=0000 D=0000 DB=00 PB=00 P=00 m=0 x=0 e=0
+Recomp call stack (0 deep):

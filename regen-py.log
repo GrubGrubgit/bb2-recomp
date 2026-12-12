@@ -1,0 +1,10 @@
+usage: regen_project.py [-h] [--project-root PROJECT_ROOT] [--cfg-dir CFG_DIR]
+                        [--rom ROM] [--out-dir OUT_DIR] [--funcs-h FUNCS_H]
+                        [--analysis-backend {native,auto}]
+                        [--max-insns MAX_INSNS] [--max-nodes MAX_NODES]
+                        [--bank-shard-threshold-kib BANK_SHARD_THRESHOLD_KIB]
+                        [--bank-shard-pc-span BANK_SHARD_PC_SPAN]
+                        [--cfg-roots] [--profile PROFILE]
+                        [--no-default-profiles] [--strict-idempotent]
+                        [--no-tests] [--tests]
+regen_project.py: error: argument --analysis-backend: invalid choice: 'python' (choose from 'native', 'auto')

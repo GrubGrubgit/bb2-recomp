@@ -1,0 +1,71 @@
+# BB2 (Super Bomberman 2 USA) static-recomp WASM port — GREEN core (2026-12-12)
+
+Goal: freestanding wasm32 port via snesrecomp (lift/analyze/codegen only; no SDL/desktop). House JS shell ships it (WebGL canvas, WebAudio, input bus, multitap UI, player-supplied ROM). Battle-mode first; rollback online later. BM1 excluded by user; BM3-5 staged later. Base ROM only: Super Bomberman 2 (USA).
+
+## ROM (device)
+- supmet/rom/bb2/Super Bomberman 2 (USA).sfc, 1048576 bytes, HiROM/map31, checksum valid, no SRAM, crc32 9c1f11e4. Identity in rom/bb2/rom_identity.txt.
+
+## Build (device bb/wasm/)
+- build_wasm.sh: clang --target=wasm32-unknown-unknown -ffreestanding -nostdlib + wasm-ld --export-all --allow-undefined.
+- Slice: src/gen/*.c (bank00/40/80/c0_v2, dispatch/module/source_reads/unresolved_stubs), game_rtl, host_contract; runner common_cpu_infra, common_rtl, program_module/sources, rom_image_verify/identity, sha1/sha256/crc32, snapshot_guard, generic/beam_frame_driver(+state), content_variant, cpu_state, guarded_patch, execution_mode, mod_audio/hook/provider_compose/operand, host_mesh(+builder), framedump; snes/* (apu/cart/cpu/dma/dsp/dsp_clock/dsp1(+hle)/joypad/audio_shadow/dsp_shadow/msu1/color_lut/ppu/ppu_legacy/hd_jobs/snes/snes_other/spc/interp816/interp_bridge/cx4/sa1/sdd1/superfx/last_cycle/ws_shadow/metatile_background/tier2_capture); shared-cores atomic_file, native_writer, rmod_sha256; glue bb_wasm_api.c + bb_debug.c.
+- Excluded (NOT compiled): desktop/, launcher, lobby/netplay, lua, C++ mod runtime, diagnostics, render_workers, data_pack, etc. SLICE.txt is stale (lists variant_selector/audio_report/etc. that were removed) — build_wasm.sh is truth.
+- Current out/bb2.wasm ~684KB, 32 env imports (all stubbed in harness), exports include bb_boot/reset/set_pad/run_frame/video_ptr/audio_rate/audio_read/frame_no/log + bb_dbg_*.
+- Adapter bb_wasm_api.c (~22KB): 64MB first-fit arena, null-sink stdio, software libm, pthread/errno/time/unistd stubs (errno unique 1..11), vsnprintf, Die trap, 64-bit atoll/strtoll, RGBA framebuffer 256x224. Drive-by libc fixes: memset returns d, strncmp diff, strncpy pads, qsort full-width swap, %p base16, length modifiers. bb_heap_init removed (was stomping ROM staging block).
+- bb_debug.c: PPU/frame/NMI/WRAM probes + reg-write log forwarding recomp_write_internal_reg -> snes_writeReg (this fixed NMI enable: $4200 writes via AOT fast path now reach real snes_writeReg) + DSP/audio probes (dsp_avail/wr/rd, apu clock lo/hi, ports in/out, dsp vol/mute).
+
+## Controls (verified in live battle on device)
+- D-pad bits 0x10/0x20/0x40/0x80 move P1 (white). Start bit3 menus. Bomb = SNES A button, bit8 0x100 (B bit0 does nothing). Multitap port2 on: seat0 drives menus + P1 white; rows 2-4 MAN stand still with zero input.
+## Boot/frame contract (verified headless Node)
+- bb_boot: RtlRegisterGame(&kGameInfo) BEFORE SnesInit, RtlSetAudioOutputRate(48000), RtlSetMultitap(1,1), SnesInit, PpuBeginDrawing(g_ppu, raw, 1024, 0). rc=0.
+- bb_run_frame: RtlSetPadState seats 0..4, word=(p0&0xfff)|((p1&0xfff)<<12) (12-bit packing, NOT <<16), RtlRunFrame ignored (always false), GameDrawPpuFrame, raw 0x00RRGGBB -> RGBA convert.
+- Diagnostics: reset FA00, NMI FD84, CC:0170 wait loop, reg log shows 4200 81 (NMI+auto-joy). Title at f600: inidisp 0x0f, 54585 nonzero pixels, nmiEn=1. Screenshot f600 verified visually (title menu, colors correct, orientation right).
+
+## Audio — GREEN (methodology fix, not a bug)
+- Early rare-read probes showed peak=0 because: DSP starts muted (vol=0x10000, mute bit), ring fills with 8192 mute-zero samples in ~15 frames, then production drops (by design, wr stalls when full) until consumer drains. Rare reads (every 200 frames) only ever saw the initial zero cushion.
+- Per-frame reads (800 @48kHz, like a real host): silence until f172, first sound f173 (peak 3997), continuous music after (peaks 2k-8k, avail ~1700-2250 steady, vol=0x6060 mute-clear). Title music starts ~2.8s. RtlRenderAudio path correct; priming (2136 natives) + servo behave.
+
+## Input — GREEN
+- Start = bit3 (word bit3, value 8). Attract vs Start(300-360) trajectories identical to f300, diverge at f360 (attract 47626949 vs start a0379dc5 black/transition), stay diverged (f420 af636ded vs a0379dc5, f480 78a8b864 vs 127e758f). Multitap port2 enabled; seats 0-4 via RtlSetPadState.
+
+## Battle mode — GREEN (full loop on device, Dec 12)
+- Menu path: title -Down-> BATTLE cursor -Start-> SINGLE/TAG select -Start-> char select (1-4 PLAYER MAN) -Start-> options (COM LEVEL 8, BATTLE 3, TIME 2:00, G-BOMBER ON) -Start-> stage select (8) -Start-> live match.
+- Live match: 4 bombers in corners, timer counts down from 2:00, seat0 drives white (all 4 dirs verified), A button (bit8) drops bomb, fuse -> explosion -> soft blocks destroyed -> item revealed (screenshots scratch/shots/q7A.jpg bomb placed, q10.jpg crater+item).
+- Probe scripts: scratch/relay/{menu_probe,sweep_probe,battle_probe,battle_probe2,3,4,5,bomb_probe,bomb_probe7,seat_probe,seat_probe9,down_probe,sweep_bits}.mjs; shots scratch/shots/{m312,m720,b600,b1100,c1400,c1700,c2000,e2600,g3000,g3400,g3600,btnB,btnA,btnY,q0B,q7A,q10,w2800,w3100,m2965,m3300,t2900,s2900,d2200}.jpg.
+- P3 save blob API undecided (snapshot_guard vs state_dump) — after first in-browser frame.
+- Browser shell BUILT + HEADLESS-BROWSER GREEN (device Chromium `headless_shell`/`chrome`, `--no-sandbox --disable-gpu`, served via `python3 -m http.server`, auto-boot test page): BOOT=0 (53ms), 700 frames, title music FIRSTSOUND=173, MAXPEAK=8448, VOL=6060, final HASH=c1ddf758 NONZERO=36265. Screenshot scratch/shots/bb_headless_shot.png shows world-map intro rendered in-page, STATUS:DONE. Test page kept at scratch/relay/www/test_boot.html (uses temp local ROM copy, deleted after; never ships). Shippable device www/ holds ONLY index.html + bb_shell.js + bb2.wasm.
+## Still open
+- P3 save blob API undecided (snapshot_guard vs state_dump) — after first in-browser frame.
+- Longer battle soak (full 2:00 match to round end, COM opponents via menu toggle, Normal Game mode) + multitap seats 1-4 gamepad mapping in shell.
+- Device bb/CURRENT_TASK.md synced (green core + shell). Workspace main.pjs/index.html/src/ is the separate Super Metroid port (generator supmet) — DO NOT overwrite with BB2 shell. BB2 shell lives device-side bb/wasm/www/ (+ later GitHub/Perchance mirror).
+
+## Screenshots (workspace scratch/shots/, device bb/wasm/out/)
+- f600 title: scratch/shots/f600.jpg (verified: NORMAL/BATTLE/PASSWORD menu, colors correct).
+- f1200 post-Start world-map intro: scratch/shots/f1200.jpg + f1200_tiny.jpg (verified: castles/ships + Bomberman on starfield).
+## Bridge rules (must keep)
+- First tool call each session: page_eval __httpBox ping/waitFor.
+- All device work via __httpBox.exec with absolute /data/... paths (HOME=/data/data/com.termux/files/home; session HOME differs, never use ~/).
+- Never emit ${...}, backticks, or backslash escapes in page_eval js.
+- /tmp does not persist across execR; stage in project dir.
+- Device<->workspace transfers: workspace->device via upload_file + curl; device->me via base64-cut chunks. Byte-exact (wc -c).
+- Never git-push without user go-ahead. ROM gitignored, never committed; src/gen never edited.
+
+## Options-menu unlock (2026-12-12, device probes; gen untouched, bb_debug.c += byte/bg readers)
+WRAM (7E bus = g_ram offsets; base-vs-base2 full-128KB diff = 0 volatile bytes, fully deterministic):
+- 7E:1CA5 COM LEVEL stored 0-8 = displayed 1-9, wraps both ways (R4->stored8="9", R5->stored0="1")
+- 7E:1CA7 BATTLE stored 0-4 = displayed 1-5, wraps (5xR = full cycle back to start)
+- 7E:1CA9 TIME stored 0-4 = 1:00/2:00/3:00/5:00/inf(stored4), wraps, non-linear steps
+- 7E:1CAB G-BOMBER 1=ON/0=OFF, toggles either direction
+- 7E:1CCB cursor row 0-3; cursor sprites WRAM 0x24/0x3E (+4/row); menu text buffer 0x1C82/0x1C86 + shadow 0x90C+ rewrite on change
+- Menu input lockout: taps <~120f apart swallowed (first registers, rest ignored; likely lockout rearms on press); 120f spacing reliable. Values WRAP, never clamp.
+- Persistence proven: R-configured values survive Start->stage->match (in-match 1ca5=7/1ca7=4/1ca9=4/1cab=0); TIME=inf shows inf glyph in HUD, no countdown.
+Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
+- Font/menu tiles = VRAM tiles 256+ (word 0x1000+), UNCOMPRESSED, exact ROM matches from file offset 0xB4D56 contiguous (256/257 non-blank of first 512 matched; tile256@file 0xB4D56; HiROM bus approx D4:B456).
+- Palette: white text cgram 8, green panel cgram 0 (64,120,64), orange label ramp 2-7, blue cursor 9-12.
+- In-game menu recipe: draw with game font (tiles 256+, ROM 0xB4D56) on BG1 map 0x4000; config = 4 WRAM bytes + cursor; mirror wrap semantics (or deliberately clamp); respect/extend 120f input lockout.
+- Probes (device bb/wasm/ + mirror scratch/relay/): options_wram_hunt/diff/range/range2/persist/persist2/vram_analyze/pal_analyze.mjs, bb_dbg_add.c.
+
+## EX SETUP hook - ATTEMPTED 2026-12-12 (NOT proven, no build yet)
+- Files placed in bb/wasm (byte-exact from workspace mirror): bb_menu.h(1758) bb_menu.c(10809) bb_debug_wram.c(1082) host_menu_snippet.js(1237) font_map_probe.mjs(3215) INTEGRATE.md(6988).
+- Status: attempted. NOT built (build_wasm.sh untouched, bb_wasm_api.c hook not wired), NOT run. Zero screenshots, zero probe logs.
+- Next gate: wire hook per INTEGRATE.md, rebuild, headless open/nav-wrap/close/persist probes + screenshots.
+- Failure: one workspace copy (bb_menu.c) was sent to user.uploads.dev before the no-off-phone rule. Cannot retract with available tools. Phone-local bridge writes only from here on.

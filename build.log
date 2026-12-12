@@ -1,0 +1,9 @@
+[  1%] Built target recomp_input_core
+[  2%] Built target recomp_mod_hash
+[ 58%] Built target SDL3-static
+[ 58%] Built target recomp_mod_core
+[ 60%] Built target recomp_persistence_core
+[ 62%] Built target recomp_diagnostics_core
+[ 63%] Building C object CMakeFiles/SuperBomberman2SNESRecomp.dir/src/main.c.o
+[ 64%] Linking CXX executable SuperBomberman2SNESRecomp
+[100%] Built target SuperBomberman2SNESRecomp

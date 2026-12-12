@@ -1,0 +1,17 @@
+[snesrecomp] session pid=588; console=off
+[host +0.000s] host_report: Super Bomberman 2 0.1.0
+[Launcher] Config/saves anchored to '/data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/build/'.
+[host +0.001s] config dir anchored: /data/data/com.termux/files/home/storage/AiAgent/bb/SuperBomberman2SNESRecomp/build (exe-dir anchor: ok)
+[host +0.002s] config parsed: output=0 new_renderer=0 scale=3 fullscreen=0 audio=1 freq=32000 samples=512
+[Launcher] ROM: /data/data/com.termux/files/home/storage/AiAgent/supmet/rom/bb2/Super Bomberman 2 (USA).sfc
+[host +0.065s] rom resolved: /data/data/com.termux/files/home/storage/AiAgent/supmet/rom/bb2/Super Bomberman 2 (USA).sfc
+[host +0.100s] SDL init ok: video=offscreen audio=(none)
+[Keybinds] Loaded ./keybinds.ini
+[host +0.103s] rom loaded: 1048576 bytes
+[snes_load] name=SUPER BOMBERMAN2      coproc=0 chips=0 maker=18 -> cartType=2
+[execution_mode] path=hle build_profile=quick debug_rings=0 interpreter_fallback=linked optimized=allowed publishes=optimized registered=0
+[dsp] provider=native-sample-mixer
+[program-sources] main excluded=0/4 fingerprint=f57acf60051e5b85bf1c839f4f2b25fc615fd31083d6ea3616e9364bfd952698
+[host +0.166s] SnesInit: ok
+[host +0.194s] window created: 1920x1080 flags=0x8
+Killed

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Super Bomberman 2 — WASM Port</title>
+<style>
+  body { background:#0b0b0f; color:#eee; font-family:system-ui,sans-serif; text-align:center; margin:0; padding:16px; }
+  #wrap { max-width:860px; margin:0 auto; }
+  canvas { background:#000; border:2px solid #333; border-radius:8px; image-rendering:pixelated; width:min(96vw,640px); height:auto; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:10px 0; }
+  button { padding:9px 16px; border-radius:8px; border:1px solid #777; background:#2d2d2d; color:#fff; cursor:pointer; font-size:15px; }
+  button.primary { background:#1f5c2e; border-color:#3d8a4e; font-weight:bold; }
+  button:disabled { opacity:.45; cursor:default; }
+  #status { min-height:1.5em; font-size:14px; opacity:.9; }
+  .hint { font-size:12px; opacity:.7; max-width:720px; margin:8px auto; }
+  table { margin:8px auto; border-collapse:collapse; font-size:13px; }
+  td,th { border:1px solid #444; padding:4px 10px; }
+  #pads span { display:inline-block; min-width:64px; padding:4px 8px; margin:2px; border:1px solid #555; border-radius:6px; font-size:13px; }
+  #pads span.on { background:#1f5c2e; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Super Bomberman 2 — WASM</h1>
+  <div class="hint">Static-recomp port. No ROM ships here — pick your own <b>Super Bomberman 2 (USA)</b> dump. It stays in your browser (verified locally, crc32 <code>9c1f11e4</code>).</div>
+  <div class="row">
+    <input type="file" id="romInput" accept=".sfc,.smc,.bin">
+    <button id="bootBtn" class="primary" disabled>Boot</button>
+    <button id="audioBtn" disabled>Enable audio</button>
+  </div>
+  <div id="status">Pick a ROM to begin.</div>
+  <canvas id="game" width="256" height="224"></canvas>
+  <div class="row" id="pads"><span id="pad0">P1 -</span><span id="pad1">P2 -</span><span id="pad2">P3 -</span><span id="pad3">P4 -</span><span id="pad4">P5 -</span></div>
+  <table>
+    <tr><th>Button</th><th>P1 key</th><th>Bits</th></tr>
+    <tr><td>D-pad</td><td>Arrows</td><td>Up 10 / Dn 20 / Lf 40 / Rt 80</td></tr>
+    <tr><td>B / A</td><td>Z / X</td><td>01 / 100</td></tr>
+    <tr><td>Y / X</td><td>A / S</td><td>02 / 200</td></tr>
+    <tr><td>L / R</td><td>Q / W</td><td>400 / 800</td></tr>
+    <tr><td>Select / Start</td><td>Shift / Enter</td><td>04 / 08</td></tr>
+  </table>
+  <div class="hint">P2–P4: plug gamepads (standard mapping: Start=9, Select=8, A=0/B, B=1/A, X=2/Y, Y=3/X, L=4, R=5, dpad=12-15). Multitap is on port 2 (5 seats). Battle Mode supports up to 4 players.</div>
+</div>
+<script src="bb_shell.js"></script>
+</body>
+</html>
