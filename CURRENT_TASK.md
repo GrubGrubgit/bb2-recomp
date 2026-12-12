@@ -183,3 +183,11 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Options neighbors: s_opr0 COM 4->5 with 9 diffs, s_opd1 BATTLE 2->3 cursor 0->1 with 11 diffs. Window around 1CA5 clean, no hidden fifth byte in the immediate diffs. s_opd2 and s_opd3 runs died mid-batch, rerun needed.
 - Stage select: Right moves change thousands of bytes (4651 and 2658 diffs, mostly 0x2500 region, looks like stage preview graphics loading per cursor position). Stage byte buried. Follow-up: small-value candidate scan across st0 st1 st2 dumps.
 - Note: options bytes read 4 2 1 1 on screens before options, not defaults. Defaults question open.
+
+## Item 1 interim-2 2026-12-12 (screen X found, seat bytes proven)
+- Menu path corrected: title, BATTLE, SINGLE-TAG, char select, X screen, options, stage select, match. The old note skipped X. com_explore re-run decoded: its D1800 R1950 acted on X, and its 2660-3920 cluster was options edits at 120f spacing landing exactly com7 bat4 time4 gb0. That is also how P2 became COM in its match shots.
+- X screen model: rows are seats, columns are MAN-COM. 0x1cc9 is X cursor row. Sprites move plus 4 per row or column step. Right on row N sets 0x14050 plus 2N to 1 (x1 row0 14050, x2 row1 14052, x3 row2 14054, x4 row3 14056). 130f spacing works on X. Char select screen is NOT the toggle screen: same-frame snaps prove Right there is a pure no-op and only one Down registers.
+- Persistence proven: 14052 set on X survives to options screen (z2, 12 diffs, options bytes untouched) and into the live match (y2 vs y0, 14052 0->1 in-match, 373 total diffs are downstream COM-player state).
+- SINGLE-TAG: no stored flag byte on the select screen (10 diffs, cursor only). TAG path zeroes the options block downstream (toptT 1ca5-1cab 4-2-1-1 to 0-0-0-0, same 396-diff signature at char select and options). No dedicated TAG flag found yet. TAG-to-match run still open.
+- P1 row: Right on row 0 sets 14050 but P1-locked-MAN not yet confirmed. Latch-vs-echo for 1405x open. Defaults question open (options base reads 4-2-1-1, i.e. displayed COM 5 BATTLE 3 TIME 2:00 G-ON if mapping holds).
+- Stage byte 0x1ccd reconfirmed: 0-1-2 across stage cursor, persists in-match (m1 0->1). Solo clean byte in 0x1800-0x1D00 window.
