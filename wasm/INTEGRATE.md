@@ -142,4 +142,4 @@ screenshots taken below the overlay layer (e.g. PPU-only captures).
 - menu_inmatch.mjs (battle path + mid-match open/nav/close) and menu_micro.mjs (filter unit probe) are the proof scripts; out/inmatch/*.jpg are the proof shots.
 - Shell: menuBtn calls bb_menu_toggle/bb_menu_is_open; Shift+Enter rides the existing keyMap chord. www/bb2.wasm is the v3 build.
 - Browser proof: test_menu.html recipe (kept workspace-side scratch/relay/www/) gives bit-identical hashes in chromium headless.
-- Debug exports: bb_menu_abi (=4), bb_menu_dbg_mask. Next: bb_save/bb_load on RtlSaveSnapshot memory path.
+- Debug exports: bb_menu_abi (=4), bb_menu_dbg_mask. Save/SRAM struck from work list per user (was illustrative only).
