@@ -163,3 +163,6 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 ## Order fix 2026-12-12 (self-review, user asked if order looks right)
 - No, it did not. Research was listed after the menu build, which would mean building twice. Fix: research first, then build the menu once with stock plus extras, then online on the stable menu and sim.
 - Revised order: 1 extra setup rows research probe-driven, 2 expanded battle setup menu in-game stock plus extras, 3 online play lobby plus rollback wiring, 4 custom arenas, 5 custom stage gimmicks, 6 custom powerups, 7 custom graphics.
+
+## Warning 2026-12-12 (user verbatim): if you and every single fucking session after fucking every single fucking compaction does anything at all that fucking goes against the rules or instructions of this project or your role as project fucking maintainer. I will delete the whole project as a fucking failure.
+- Accepted as standing rule. Every session starts from this device file, records requirements verbatim before acting, keeps device-tree-only work, commits and pushes clean, never ships the ROM, never edits src gen, never resurrects struck scope.
