@@ -211,3 +211,9 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Title signature collides with char select on the pair but the triplet separates all six screens (title 03-00-4, char 03-98-4, X 52-98-8, options D2-98-12, stage 52-98-16, match 01-98-4).
 - bb_debug.c gained bb_dbg_wram_set plus bb_dbg_vram_set, rebuilt clean (only pre-existing strcpy warning), out bb2.wasm 691345.
 - Next: capture the game-written value cells (VRAM base vs Right diff) as the draw template for custom rows.
+
+## Item 2 interim-2 2026-12-12 (layer hunt)
+- Single-cell dots land x224-239 with 32px vertical pitch groups; BG1 shows only in a right strip plus scattered gaps, so the options panel is an opaque upper layer over most of BG1.
+- Layer isolation via post-frame 212C writes failed (game rewrites it every frame, zero diffs on all four isolates). bb_dbg_reg_set added and rebuilt (691424), closed-loop re-verified identical (a85cffd7 f6cc9b1a 869a1624 55e52984).
+- Reg log only carries 4200-420D (PPU goes through the AOT fast path), so no scroll or layer state from the log.
+- Next: full-BG1-map fill with a panel word, diff density gives the visible BG1 area in one run.
