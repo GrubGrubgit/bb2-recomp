@@ -191,3 +191,11 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - SINGLE-TAG: no stored flag byte on the select screen (10 diffs, cursor only). TAG path zeroes the options block downstream (toptT 1ca5-1cab 4-2-1-1 to 0-0-0-0, same 396-diff signature at char select and options). No dedicated TAG flag found yet. TAG-to-match run still open.
 - P1 row: Right on row 0 sets 14050 but P1-locked-MAN not yet confirmed. Latch-vs-echo for 1405x open. Defaults question open (options base reads 4-2-1-1, i.e. displayed COM 5 BATTLE 3 TIME 2:00 G-ON if mapping holds).
 - Stage byte 0x1ccd reconfirmed: 0-1-2 across stage cursor, persists in-match (m1 0->1). Solo clean byte in 0x1800-0x1D00 window.
+
+## Item 1 DONE 2026-12-12 (extra setup rows, all probe-proven, same-frame snaps)
+- Seat bytes: 0x14050 plus 2N latched MAN 0 / COM 1 per seat N 0-3, set on X screen by Right, latch survives cursor moves (qEcho 14052 stays 1), persists through options (z2) and in-match (y2, qP1). P1 settable and honored (qP1 14050 1 in-match plus entity diffs). X cursor row 0x1cc9, 130f spacing works on X, char-select screen is not the toggle screen.
+- Stage byte: 0x1ccd valid 0-7 (w7 reads 7, stage 8 match loads m7), 10 Rights reads 0 (8-wrap likely, spacing-marginal, confirm at 150f in build phase), persists in-match (m1 0->1). Sole clean byte in 0x1800-0x1D00.
+- SINGLE-TAG: path-driven, no flag byte (select screen 10 diffs cursor-only). TAG zeroes options block downstream (toptT, qTag 1ca5-1cab to 0s, TAG match diverges 25122 diffs). Menu drives the real cursor for this row.
+- Options neighborhood negative: stock 4 bytes plus cursors only, no hidden fifth byte. Lockout about 120f on options, longer-or-clamped on char select (irrelevant now). Defaults base reads 4-2-1-1, display mapping verified at build.
+- Full menu path: title, BATTLE, SINGLE-TAG, char select, X seats, options, stage select, match.
+- Item 2 build gates: VRAM writer plus text-buffer writer exports (readers exist, writers needed), draw with game font tiles 256 plus on BG1 map 0x4000, freeze sim while open, mirror wrap and lockout, closed-loop hashes unchanged when untouched, values persist into match.
