@@ -141,3 +141,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Font/text extraction was step one (done, v3). Step two is my research job: find the extra customizable battle settings beyond the stock 4.
 - Method: probe-driven only, no invention. Targets: per-seat MAN/COM bytes at char select, stage-select byte, SINGLE/TAG flag, anything adjacent to 1CA5/1CAB that changes with menu movement. Diff WRAM across menu positions like the options unlock (base-vs-base2 full-128KB diff method).
 - Output: candidate extra rows with proven bytes, then build them into the expanded in-game setup menu.
+
+## User list entries 2026-12-12 (verbatim): editor scope is custom arenas, custom stage gimmicks, custom graphics, custom powerups. Plus expanded battle setup menu (in-game, replacing game menu; EX SETUP battle config is one enhancement inside it). Font/text extraction was step one. Researching the rest is my job.
