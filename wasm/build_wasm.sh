@@ -33,5 +33,6 @@ c $SC/recomp-persistence-core/src/native_writer.c rt/native_writer.o
 c $SC/recomp-mod-core/src/rmod_sha256.c rt/rmod_sha256.o
 c $BB/wasm/bb_wasm_api.c bb_wasm_api.o
 c $BB/wasm/bb_debug.c bb_debug.o
+c $BB/wasm/bb_menu.c bb_menu.o
 wasm-ld --no-entry --export-all --no-gc-sections --allow-undefined $OBJS -o $OUT/bb2.wasm
 ls -la $OUT/bb2.wasm

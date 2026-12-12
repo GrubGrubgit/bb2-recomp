@@ -1,4 +1,5 @@
 #include <stdarg.h>
+#include "bb_menu.h"
 typedef unsigned long size_t;
 void *memset(void *d, int c, size_t n) { unsigned char *p = d; while (n--) *p++ = (unsigned char)c; return d; }
 void *memcpy(void *d, const void *s, size_t n) { unsigned char *dp = d; const unsigned char *sp = s; while (n--) *dp++ = *sp++; return d; }
@@ -281,6 +282,8 @@ int bb_boot(unsigned rom_ptr, int rom_len) {
      loop). The arena self-inits on first malloc via bb_heap_ready. */
   bb_frame = 0;
   bb_pads[0] = 0; bb_pads[1] = 0; bb_pads[2] = 0; bb_pads[3] = 0; bb_pads[4] = 0;
+  bb_menu_init();
+  bb_menu_load_font(rom, rom_len);
   RtlRegisterGame(&kGameInfo);
   RtlSetAudioOutputRate(48000);
   RtlSetMultitap(1, 1);
@@ -292,9 +295,13 @@ int bb_boot(unsigned rom_ptr, int rom_len) {
 void bb_reset(void) { GameSessionReset(); bb_frame = 0; }
 void bb_set_pad(int slot, unsigned buttons) { if (slot >= 0 && slot <= 4) bb_pads[slot] = (unsigned short)buttons; }
 int bb_run_frame(void) {
-  unsigned i, word;
-  for (i = 0; i <= 4; i++) RtlSetPadState((int)i, bb_pads[i]);
-  word = (bb_pads[0] & 0xfffu) | ((bb_pads[1] & 0xfffu) << 12);
+  unsigned i, word, f0, f1;
+  bb_menu_tick(bb_pads[0]);
+  f0 = bb_menu_game_pad(0, bb_pads[0]);
+  f1 = bb_menu_game_pad(1, bb_pads[1]);
+  RtlSetPadState(0, (unsigned short)f0);
+  for (i = 1; i <= 4; i++) RtlSetPadState((int)i, (unsigned short)bb_menu_game_pad((int)i, bb_pads[i]));
+  word = (f0 & 0xfffu) | ((f1 & 0xfffu) << 12);
   /* NOTE: RtlRunFrame's bool is ignored by every in-tree caller
      (desktop host, netplay, runahead all discard it; the function ends
      with return false after a fully simulated frame). It is not a
@@ -302,6 +309,7 @@ int bb_run_frame(void) {
   RtlRunFrame(word);
   GameDrawPpuFrame();
   bb_convert_pixels();
+  bb_menu_draw(bb_fb_rgba, 256, 224);
   bb_frame++;
   return bb_frame;
 }

@@ -69,3 +69,10 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Status: attempted. NOT built (build_wasm.sh untouched, bb_wasm_api.c hook not wired), NOT run. Zero screenshots, zero probe logs.
 - Next gate: wire hook per INTEGRATE.md, rebuild, headless open/nav-wrap/close/persist probes + screenshots.
 - Failure: one workspace copy (bb_menu.c) was sent to user.uploads.dev before the no-off-phone rule. Cannot retract with available tools. Phone-local bridge writes only from here on.
+
+## EX SETUP hook v2 - HEADLESS-GREEN 2026-12-12 (title-screen scope)
+- Built clean (only pre-existing strcpy warning), out/bb2.wasm 688471; base kept as out/bb2_base.wasm.
+- Closed-loop PROVEN: base vs hook, no input, f120/300/600/900 identical (a0379dc5/e1313ac1/5a564a1d/57869bbd).
+- Menu PROVEN (menu_verify.mjs): chord opens, Down moves cursor, Right steps BATTLE, 5x Right wraps to start, Start closes, post-close f900 equals base.
+- Readable PROVEN by eye (device screenshots): v1 solid bars root-caused - VRAM tiles 256-319 are opaque panel graphics, ROM 0xB4D56 offset disproven (1996/2048 differ); v2 built-in 5x7.
+- NOT STARTED: in-match open/filter/persist, shell button wiring, save-blob API, GitHub remote (no auth on device), authentic game font (needs BG2/OAM dump).

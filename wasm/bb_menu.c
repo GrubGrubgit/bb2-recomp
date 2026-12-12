@@ -1,13 +1,20 @@
-/* BB2 in-game EX SETUP menu — v1 framebuffer overlay + WRAM pokes.
+/* BB2 in-game EX SETUP menu — v2: built-in 5x7 font, framebuffer overlay.
  *
- * Design (see INTEGRATE.md):
- * - Tick filters pads (modal: game sees 0 while open, BM-E2-style).
- * - Values poke g_ram live: 7E:1CA5 COM(0-8), 1CA7 BATTLE(0-4),
+ * v1 tried to reuse the game font from ROM/VRAM, but analysis of the live
+ * VRAM dump (scratch/bb_menu/font_tiles_256_319.bin) proved tiles 256-319
+ * are opaque multi-tone PANEL graphics (indices 1-5,11-15, zero transparent
+ * pixels), not text glyphs — the menu text lives on another layer (BG2 or
+ * sprites). Rendering those tiles as 1-bit glyphs produced solid bars.
+ * Debt ledger: authentic game-font upgrade needs a BG2/OAM dump to locate
+ * the real text layer (see note at bottom).
+ *
+ * v2 ships a compact hand-authored 5x7 font (game colors, 2x scale) so the
+ * menu is fully readable now. Behavior unchanged from v1:
+ * - menu_tick filters pads (modal: game sees 0 while open, BM-E2-style).
+ * - values poke g_ram live: 7E:1CA5 COM(0-8), 1CA7 BATTLE(0-4),
  *   1CA9 TIME(0-4: 1:00/2:00/3:00/5:00/INF), 1CAB G-BOMBER(0/1),
  *   cursor mirrors 7E:1CCB. Wrap semantics (mirror hardware).
- * - Draw decodes the real game 4bpp font (ROM file off 0xB4D56, tiles
- *   256-319) into the RGBA framebuffer after bb_convert_pixels().
- * - No PPU/VRAM writes in v1, so no backup/restore and no tearing.
+ * - overlay draws into RGBA after bb_convert_pixels(); no PPU/VRAM writes.
  *
  * Compile: same freestanding flags as build_wasm.sh. Engine headers give
  * g_ram with the correct type (same include set as bb_debug.c).
@@ -44,19 +51,65 @@
 #define W_GB   0x1CABu
 #define W_CUR  0x1CCBu
 
-/* Proved video/palette constants (pal_analyze + vram_analyze). */
-#define FONT_FILE_OFF 0xB4D56u
-#define FONT_TILES 64u
-#define TILE_BYTES 32u
-
 /* ---- state ------------------------------------------------------------ */
 static int menu_open;
 static unsigned prev_held;
 static unsigned lock;
-static unsigned char font_blob[FONT_TILES][TILE_BYTES];
-static int font_ready;
-static unsigned char glyph_fix[128];
-static int glyph_fix_on;
+
+/* ---- 5x7 font (5 bits/row, bit4 = leftmost pixel) -----------------------
+ * Glyphs needed: A,B,C,E,F,G,I,L,M,N,O,P,R,S,T,U,V,X 0-9 : / - space >
+ * Format is parse-friendly: one F_<name>[7] row per glyph so the workspace
+ * preview harness renders from this exact table (single source of truth).
+ */
+static const unsigned char F_A[7] = {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11};
+static const unsigned char F_B[7] = {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E};
+static const unsigned char F_C[7] = {0x0F,0x10,0x10,0x10,0x10,0x10,0x0F};
+static const unsigned char F_E[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F};
+static const unsigned char F_F[7] = {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10};
+static const unsigned char F_G[7] = {0x0F,0x10,0x10,0x1D,0x11,0x11,0x0E};
+static const unsigned char F_I[7] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x1F};
+static const unsigned char F_L[7] = {0x10,0x10,0x10,0x10,0x10,0x10,0x1F};
+static const unsigned char F_M[7] = {0x11,0x1B,0x15,0x15,0x11,0x11,0x11};
+static const unsigned char F_N[7] = {0x11,0x19,0x19,0x15,0x0D,0x0D,0x11};
+static const unsigned char F_O[7] = {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E};
+static const unsigned char F_P[7] = {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10};
+static const unsigned char F_R[7] = {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11};
+static const unsigned char F_S[7] = {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1F};
+static const unsigned char F_T[7] = {0x1F,0x04,0x04,0x04,0x04,0x04,0x04};
+static const unsigned char F_U[7] = {0x11,0x11,0x11,0x11,0x11,0x11,0x0E};
+static const unsigned char F_V[7] = {0x11,0x11,0x11,0x11,0x11,0x04,0x04};
+static const unsigned char F_X[7] = {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11};
+static const unsigned char F_0[7] = {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E};
+static const unsigned char F_1[7] = {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E};
+static const unsigned char F_2[7] = {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F};
+static const unsigned char F_3[7] = {0x1E,0x01,0x01,0x0E,0x01,0x01,0x1E};
+static const unsigned char F_4[7] = {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02};
+static const unsigned char F_5[7] = {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E};
+static const unsigned char F_6[7] = {0x0E,0x10,0x10,0x1E,0x11,0x11,0x0E};
+static const unsigned char F_7[7] = {0x1F,0x01,0x02,0x04,0x04,0x04,0x04};
+static const unsigned char F_8[7] = {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E};
+static const unsigned char F_9[7] = {0x0E,0x11,0x11,0x0F,0x01,0x01,0x0E};
+static const unsigned char F_COLON[7] = {0x00,0x04,0x00,0x00,0x00,0x04,0x00};
+static const unsigned char F_SLASH[7] = {0x01,0x02,0x02,0x04,0x04,0x08,0x08};
+static const unsigned char F_DASH[7] = {0x00,0x00,0x00,0x1F,0x00,0x00,0x00};
+static const unsigned char F_GT[7] = {0x10,0x08,0x04,0x02,0x04,0x08,0x10};
+
+static const unsigned char *glyph_for(unsigned char c) {
+  switch (c) {
+    case 'A': return F_A; case 'B': return F_B; case 'C': return F_C;
+    case 'E': return F_E; case 'F': return F_F; case 'G': return F_G;
+    case 'I': return F_I; case 'L': return F_L; case 'M': return F_M;
+    case 'N': return F_N; case 'O': return F_O; case 'P': return F_P;
+    case 'R': return F_R; case 'S': return F_S; case 'T': return F_T;
+    case 'U': return F_U; case 'V': return F_V; case 'X': return F_X;
+    case '0': return F_0; case '1': return F_1; case '2': return F_2;
+    case '3': return F_3; case '4': return F_4; case '5': return F_5;
+    case '6': return F_6; case '7': return F_7; case '8': return F_8;
+    case '9': return F_9; case ':': return F_COLON; case '/': return F_SLASH;
+    case '-': return F_DASH; case '>': return F_GT;
+    default: return 0;
+  }
+}
 
 /* ---- helpers ---------------------------------------------------------- */
 static unsigned ram_get(unsigned off) {
@@ -82,26 +135,15 @@ void bb_menu_init(void) {
   lock = 0;
 }
 
+/* v1 loaded the game font from ROM; v2 uses the built-in 5x7 (see header).
+ * Kept as a no-op so bb_boot and the shell API don't change. */
 void bb_menu_load_font(const unsigned char *rom, int rom_len) {
-  unsigned i, j;
-  if (!rom || rom_len <= 0) return;
-  if ((long)rom_len < (long)(FONT_FILE_OFF + FONT_TILES * TILE_BYTES)) return;
-  for (i = 0; i < FONT_TILES; i++)
-    for (j = 0; j < TILE_BYTES; j++)
-      font_blob[i][j] = rom[FONT_FILE_OFF + i * TILE_BYTES + j];
-  font_ready = 1;
+  (void)rom; (void)rom_len;
 }
 
+/* v2 maps A-Z0-9:/->space directly; override table retired, kept for API. */
 void bb_menu_glyph_fix(unsigned char ascii, unsigned char tile_idx_0_63) {
-  if (ascii >= 128) return;
-  glyph_fix[ascii] = tile_idx_0_63;
-  glyph_fix_on = 1;
-}
-
-static unsigned ascii_tile(unsigned char c) {
-  if (c < 32 || c >= 96 + 32) return 0; /* blank */
-  if (glyph_fix_on && glyph_fix[c]) return glyph_fix[c] & 63u;
-  return ((unsigned)c - 32u) & 63u;     /* linear default */
+  (void)ascii; (void)tile_idx_0_63;
 }
 
 int bb_menu_is_open(void) { return menu_open; }
@@ -182,6 +224,9 @@ unsigned bb_menu_game_pad(int seat, unsigned raw) {
 #define COL_CUR_G 128
 #define COL_CUR_B 248
 
+#define GLYPH_S 2          /* pixel scale */
+#define GLYPH_ADV 12       /* 5*2 + 2px tracking */
+
 static void px(unsigned char *rgba, int w, int h, int x, int y,
                unsigned r, unsigned g, unsigned b) {
   unsigned o;
@@ -193,46 +238,28 @@ static void px(unsigned char *rgba, int w, int h, int x, int y,
   rgba[o + 3] = 255;
 }
 
-/* Decode one 4bpp SNES tile row pixel: nonzero = ink. */
-static unsigned tile_ink(unsigned t, int xp, int yp) {
-  const unsigned char *b;
-  unsigned bit, p0, p1, p2, p3;
-  if (t >= FONT_TILES) return 0;
-  if (!font_ready) return 0;
-  b = font_blob[t];
-  bit = (unsigned)(7 - xp);
-  p0 = (b[yp * 2] >> bit) & 1u;
-  p1 = (b[yp * 2 + 1] >> bit) & 1u;
-  p2 = (b[16 + yp * 2] >> bit) & 1u;
-  p3 = (b[16 + yp * 2 + 1] >> bit) & 1u;
-  return p0 | (p1 << 1) | (p2 << 2) | (p3 << 3);
-}
-
 static void draw_glyph(unsigned char *rgba, int w, int h, int x0, int y0,
                         unsigned char c, unsigned r, unsigned g, unsigned b) {
-  unsigned t = ascii_tile(c);
-  int xp, yp;
-  if (!font_ready) {
-    /* Font not loaded: hollow-box fallback so the menu is still usable. */
-    int i;
-    for (i = 0; i < 8; i++) {
-      px(rgba, w, h, x0 + i, y0, r, g, b);
-      px(rgba, w, h, x0 + i, y0 + 7, r, g, b);
-      px(rgba, w, h, x0, y0 + i, r, g, b);
-      px(rgba, w, h, x0 + 7, y0 + i, r, g, b);
+  const unsigned char *gl = glyph_for(c);
+  int gx, gy, sx, sy;
+  if (!gl) return;
+  for (gy = 0; gy < 7; gy++) {
+    for (gx = 0; gx < 5; gx++) {
+      if ((gl[gy] >> (4 - gx)) & 1u) {
+        for (sy = 0; sy < GLYPH_S; sy++)
+          for (sx = 0; sx < GLYPH_S; sx++)
+            px(rgba, w, h, x0 + gx * GLYPH_S + sx, y0 + gy * GLYPH_S + sy,
+               r, g, b);
+      }
     }
-    return;
   }
-  for (yp = 0; yp < 8; yp++)
-    for (xp = 0; xp < 8; xp++)
-      if (tile_ink(t, xp, yp)) px(rgba, w, h, x0 + xp, y0 + yp, r, g, b);
 }
 
 static void draw_text(unsigned char *rgba, int w, int h, int x0, int y0,
                        const char *s, unsigned r, unsigned g, unsigned b) {
   int i = 0;
   while (s[i]) {
-    draw_glyph(rgba, w, h, x0 + i * 8, y0, (unsigned char)s[i], r, g, b);
+    draw_glyph(rgba, w, h, x0 + i * GLYPH_ADV, y0, (unsigned char)s[i], r, g, b);
     i++;
   }
 }
@@ -247,8 +274,8 @@ static const char *time_str(unsigned v) {
 }
 
 void bb_menu_draw(unsigned char *rgba, int w, int h) {
-  /* Panel: 23 cols x 10 rows of 8px = 184x80, centered. */
-  int pw = 184, ph = 88;
+  /* Panel: 200x112 centered. */
+  int pw = 200, ph = 112;
   int x0 = (w - pw) / 2, y0 = (h - ph) / 2;
   int x, y;
   unsigned cur, com, bat, tim, gb;
@@ -275,48 +302,47 @@ void bb_menu_draw(unsigned char *rgba, int w, int h) {
   tim = ram_get(W_TIME);
   gb = ram_get(W_GB) ? 1u : 0u;
 
-  draw_text(rgba, w, h, x0 + 16, y0 + 8, "EX SETUP",
+  draw_text(rgba, w, h, x0 + 16, y0 + 10, "EX SETUP",
             COL_TEXT_R, COL_TEXT_G, COL_TEXT_B);
 
-  draw_text(rgba, w, h, x0 + 24, y0 + 24, "COM LEVEL",
+  draw_text(rgba, w, h, x0 + 28, y0 + 32, "COM LEVEL",
             COL_LBL_R, COL_LBL_G, COL_LBL_B);
   num[0] = (char)('0' + (com + 1u) / 10u);
   num[1] = (char)('0' + (com + 1u) % 10u);
   num[2] = 0;
-  draw_text(rgba, w, h, x0 + 136, y0 + 24, (num[0] == '0') ? num + 1 : num,
+  draw_text(rgba, w, h, x0 + 140, y0 + 32, (num[0] == '0') ? num + 1 : num,
             COL_TEXT_R, COL_TEXT_G, COL_TEXT_B);
 
-  draw_text(rgba, w, h, x0 + 24, y0 + 36, "BATTLE",
+  draw_text(rgba, w, h, x0 + 28, y0 + 48, "BATTLE",
             COL_LBL_R, COL_LBL_G, COL_LBL_B);
   num[0] = (char)('0' + (bat + 1u));
   num[1] = 0;
-  draw_text(rgba, w, h, x0 + 136, y0 + 36, num,
+  draw_text(rgba, w, h, x0 + 140, y0 + 48, num,
             COL_TEXT_R, COL_TEXT_G, COL_TEXT_B);
 
-  draw_text(rgba, w, h, x0 + 24, y0 + 48, "TIME",
+  draw_text(rgba, w, h, x0 + 28, y0 + 64, "TIME",
             COL_LBL_R, COL_LBL_G, COL_LBL_B);
-  draw_text(rgba, w, h, x0 + 136, y0 + 48, time_str(tim),
+  draw_text(rgba, w, h, x0 + 140, y0 + 64, time_str(tim),
             COL_TEXT_R, COL_TEXT_G, COL_TEXT_B);
 
-  draw_text(rgba, w, h, x0 + 24, y0 + 60, "G-BOMBER",
+  draw_text(rgba, w, h, x0 + 28, y0 + 80, "G-BOMBER",
             COL_LBL_R, COL_LBL_G, COL_LBL_B);
-  draw_text(rgba, w, h, x0 + 136, y0 + 60, gb ? "ON" : "OFF",
+  draw_text(rgba, w, h, x0 + 140, y0 + 80, gb ? "ON" : "OFF",
             COL_TEXT_R, COL_TEXT_G, COL_TEXT_B);
 
   /* Cursor: blue ">" at the active row. */
   {
-    int cy = y0 + 24 + (int)cur * 12;
-    draw_text(rgba, w, h, x0 + 12, cy, ">", COL_CUR_R, COL_CUR_G, COL_CUR_B);
+    int cy = y0 + 32 + (int)cur * 16;
+    draw_text(rgba, w, h, x0 + 14, cy, ">", COL_CUR_R, COL_CUR_G, COL_CUR_B);
   }
 }
 
-/* ---- v2 VRAM path stub (not compiled in) --------------------------------
- * Authentic alternative: write BG1 map words at VRAM 0x4000 (rows 8-16
- * stolen, 23 cols centered), ensure CHR 0x0000 tiles 256+ resident from
- * ROM 0xB4D56, backup/restore stolen rows on open/close, freeze sim while
- * open (skip RtlRunFrame). Needs a VRAM write primitive next to the
- * proven bb_dbg_vram_word reader in bb_debug.c:
- *   void bb_dbg_vram_write(unsigned word_addr, unsigned val);
- * then map poke = bb_dbg_vram_write(0x4000 + r*32 + c, tile|pal<<10).
- * Keep FB overlay until PPU-capture screenshots demand the VRAM layer.
+/* ---- authentic game-font upgrade (debt; needs a BG2/OAM dump) -----------
+ * The v1 assumption (text = VRAM BG1 tiles 256+, ROM file off 0xB4D56) is
+ * disproven: those tiles are opaque panel graphics (per-pixel indices
+ * 1-5,11-15, no transparent pixels; ROM bytes there don't match VRAM).
+ * The orange 3D menu text must live on BG2 (map VRAM 0x5000) or as sprites.
+ * Unblocks: a headless probe dumping BG2 tilemap rows at 0x5000 plus OAM
+ * entries during the options screen, then correlating tile indices with the
+ * known strings (COM LEVEL/BATTLE/TIME/G-BOMBER). Until then v2's 5x7.
  * ------------------------------------------------------------------------ */

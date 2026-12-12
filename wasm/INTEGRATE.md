@@ -84,10 +84,13 @@ with no `src/gen` edits. All expansion lives in these new files + a small
   9-12, labels orange `(248,160,64)` ~ cgram 2-7 ramp. v2 can live-read
   `bb_dbg_cgram_word()` per frame; v1 uses these constants so the menu
   renders even before CGRAM is up.
-- Font: game 4bpp tiles 256-319, headerless ROM offset `0xB4D56`
-  (HiROM bus ~D4:B456), decoded per-pixel at draw time. ASCII map defaults
-  to linear `tile = ch - 32`; the `bb_menu_glyph_fix()` table + probe below
-  correct any Hudson ordering quirks.
+- Font: built-in 5x7 (2x scale) in game colors — readable now, verified in
+  device screenshots. The v1 plan (game 4bpp tiles 256-319 from ROM file off
+  `0xB4D56`) is DISPROVEN: the live VRAM dump shows tiles 256-319 are opaque
+  multi-tone panel graphics (no transparent pixels; ROM bytes there don't
+  match VRAM, 1996/2048 differ), so the real menu text must live on BG2 or
+  sprites. `bb_menu_load_font()` / `bb_menu_glyph_fix()` are API-stable
+  no-ops. Debt: authentic game-font upgrade needs a BG2/OAM dump (bottom).
 
 ## Wiring notes (why v1 avoids PPU writes)
 
@@ -101,22 +104,29 @@ overlay gives identical pixels with zero PPU risk and identical WRAM
 semantics, so v1 ships FB-only. Flip to VRAM when we want the menu inside
 screenshots taken below the overlay layer (e.g. PPU-only captures).
 
-## Probe plan (device, headless Node, same harnesses as options_*)
+## Probe results 2026-12-12 (all on device, headless Node)
 
-1. `boot → f600` hash unchanged vs green build (menu closed = zero diff).
-2. Open at title (`Select+Start` 15f), run 30f, screenshot + read
-   `1CA5/1CA7/1CA9/1CAB/1CCB`. Expect panel visible, WRAM untouched.
-3. `Down, Right` with 40f spacing (reliable, well above 12f lockout),
-   screenshot each step; expect cursor `1CCB` 0→1, BATTLE value wraps.
-4. `Left` x6 on BATTLE row → full wrap cycle back to start (proves wrap).
-5. Close (`Start`), run 120f, screenshot; expect game frame, pads live.
-6. In-match open: drive the battle path (title-Down-Start … stage-Start),
-   open mid-match, change COM/TIME, close, verify match continues and
-   `1CA5/1CA9` persist (same assertions as `options_persist2.mjs`).
-7. Font-map correction: run the included `font_map_probe.mjs` sketch
-   (dump tiles 256-319 via `bb_dbg_vram_word`, correlate with known options
-   strings) and fill `bb_menu_glyph_fix()`; re-screenshot until labels
-   read `COM LEVEL / BATTLE / TIME / G-BOMBER` exactly.
+- Closed-loop equivalence PROVEN: base `bb2_base.wasm` vs hook build,
+  no input, 900f — hashes identical at f120/300/600/900
+  (`a0379dc5`/`e1313ac1`/`5a564a1d`/`57869bbd`). Hook is zero-impact unused.
+- Menu behavior PROVEN (`menu_verify.mjs`, title screen): Select+Start chord
+  opens (`open=1`), Down moves cursor (`1CCB` 0→1), Right steps BATTLE
+  (`1CA7` 0→1), 5x Right wraps full cycle back to 0, Start closes
+  (`open=0`), post-close f900 hash equals base f900 (overlay leaves no
+  trace, sim resumes). Screenshots verified by eye (readable panel).
+- NOT STARTED: in-match open/filter/persist run (battle path +
+  mid-match values); shell button wiring (`host_menu_snippet.js` not yet
+  pasted into `www/bb_shell.js`); save-blob API decision (pre-existing).
+- SUPERSEDED: item 7 as written (tiles 256-319 are panel graphics, not the
+  font — see debt below). `font_map_probe.mjs` output kept as evidence
+  (`font_tiles_256_319.bin`, `fontrom.bin`, `font_map_rows.json`).
+
+## Debt carried forward
+
+- Authentic game-font upgrade: needs BG2 tilemap (VRAM `0x5000`) + OAM dump
+  during options screen to locate the orange 3D text layer, then a tile
+  reader + palette-mapped renderer in `bb_menu.c`. v2 5x7 is the honest
+  stand-in until then.
 
 ## Wrap-vs-clamp / lockout decisions (locked)
 
