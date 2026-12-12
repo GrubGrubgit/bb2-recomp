@@ -217,3 +217,10 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Layer isolation via post-frame 212C writes failed (game rewrites it every frame, zero diffs on all four isolates). bb_dbg_reg_set added and rebuilt (691424), closed-loop re-verified identical (a85cffd7 f6cc9b1a 869a1624 55e52984).
 - Reg log only carries 4200-420D (PPU goes through the AOT fast path), so no scroll or layer state from the log.
 - Next: full-BG1-map fill with a panel word, diff density gives the visible BG1 area in one run.
+
+## Item 2 interim-3 2026-12-12 (geometry solved, build unblocked)
+- Cursor pitch 32px: rows at y32 64 96 128, cursor box 16x16 at x24-39.
+- BG1 map to screen: scrollX about 56 with wraparound, scrollY about 109. Map col 3 renders at screen x224-231, map rows 18 22 26 at y35-43 67-75 99-107. Tile 0x03ff is a horizontal edge piece (top plus bottom pixel rows), which is why solid fills read as dash pairs.
+- Whole-map 0x03ff fill changes the panel itself across x22-239 y16-159, so the options panel lives on BG1 map 0x4000 as believed. Custom rows go on BG1 below the stock rows inside the panel area.
+- Key realization: probe writes lose to per-frame game register rewrites, but take-over code inside bb_run_frame post-sim pre-draw wins every frame, including scroll, layer, VRAM and WRAM writes. The C take-over redraws the full 9-row panel each frame while active.
+- Next: corner-marker run for exact scroll, then the menu C build (detector, 9 rows, glyph table from v3 indices, CHR bitmap scan fallback).
