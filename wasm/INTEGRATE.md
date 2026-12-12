@@ -136,3 +136,10 @@ screenshots taken below the overlay layer (e.g. PPU-only captures).
 - Cursor always mirrors `7E:1CCB` so shell/debug tooling keeps working.
 - TIME=INF (`stored 4`) shows `INF` glyph; in-match effect (no countdown)
   applies per the engine's own round logic, same as the real menu.
+
+## v3 addendum 2026-12-12 (in-match green, shell green)
+- Close path swallows Select+Start until seat-0 release (seat-gated mask): the press that closes never reaches RtlSetPadState, so closing in-match cannot pause. Other buttons pass through; reopen clears the mask.
+- menu_inmatch.mjs (battle path + mid-match open/nav/close) and menu_micro.mjs (filter unit probe) are the proof scripts; out/inmatch/*.jpg are the proof shots.
+- Shell: menuBtn calls bb_menu_toggle/bb_menu_is_open; Shift+Enter rides the existing keyMap chord. www/bb2.wasm is the v3 build.
+- Browser proof: test_menu.html recipe (kept workspace-side scratch/relay/www/) gives bit-identical hashes in chromium headless.
+- Debug exports: bb_menu_abi (=4), bb_menu_dbg_mask. Next: bb_save/bb_load on RtlSaveSnapshot memory path.

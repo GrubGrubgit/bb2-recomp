@@ -31,6 +31,11 @@ void bb_menu_toggle(void);
 void bb_menu_open(void);
 void bb_menu_close(void);
 
+/* Debug: ABI marker (bump when hook semantics change) + close-swallow mask.
+ * Lets headless probes verify they are running the intended build. */
+unsigned bb_menu_abi(void);
+unsigned bb_menu_dbg_mask(void);
+
 /* Live config getters (stored values, same encoding as WRAM). */
 unsigned bb_menu_com(void);     /* 0-8  -> shown +1 */
 unsigned bb_menu_battle(void);  /* 0-4  -> shown +1 */

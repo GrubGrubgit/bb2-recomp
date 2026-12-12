@@ -76,3 +76,12 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Menu PROVEN (menu_verify.mjs): chord opens, Down moves cursor, Right steps BATTLE, 5x Right wraps to start, Start closes, post-close f900 equals base.
 - Readable PROVEN by eye (device screenshots): v1 solid bars root-caused - VRAM tiles 256-319 are opaque panel graphics, ROM 0xB4D56 offset disproven (1996/2048 differ); v2 built-in 5x7.
 - NOT STARTED: in-match open/filter/persist, shell button wiring, save-blob API, GitHub remote (no auth on device), authentic game font (needs BG2/OAM dump).
+
+## EX SETUP hook v3 - IN-MATCH GREEN + SHELL GREEN 2026-12-12
+- Swallow-until-release (game_pad seat-0 gate): closing Start/chord can no longer pause the match. Found by screenshot (PAUSE!), root-caused: seats 1-4 cleared a frame flag + held Start leaked into the game. Debug exports bb_menu_abi (=4) + bb_menu_dbg_mask.
+- In-match PROVEN (menu_inmatch.mjs, live battle f4700 ec585f81): open mid-match (filter: game pads 0), nav/wrap (Down 3-0, COM 7-8-0 wrap, Down 0-1, BATTLE 4-3), values persist into running match (com0/bat3/time4/gb0), close clean, post-close f5600 8666e89f with P1 moved Right and no PAUSE.
+- Title scope still GREEN after fix (menu_verify.mjs post-close f900 57869bbd == base f900).
+- Shell wired: menuBtn in index.html + toggle wiring in bb_shell.js (Shift+Enter works through the pad chord, no extra keydown, no double-toggle). www/bb2.wasm synced (688723).
+- Browser GREEN (device chromium headless, test_menu.html): BOOT=0 abi=4, all hashes bit-identical to node (f4700 ec585f81, overlay ad6c44b9, f5110 ec585f81, f5600 8666e89f), button path opened=1 closedAgain=0, chord path chordOpen=1 startClosed=0. Overlay screenshot readable in-page.
+- Save-blob DECIDED: engine save/restore is RtlSaveSnapshot/RtlLoadSnapshot memory path with snapshot_guard identity envelope; state_dump is multi-file cosim debug output, rejected. Implementation (bb_save/bb_load exports + shell kv UI + round-trip proof) is the next task.
+- Still open: save implementation, GitHub remote (needs gh auth login on device + user repo name), authentic game font (BG2/OAM dump debt, v2 5x7 stands).

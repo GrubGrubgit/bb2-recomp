@@ -15,6 +15,9 @@
  *   1CA9 TIME(0-4: 1:00/2:00/3:00/5:00/INF), 1CAB G-BOMBER(0/1),
  *   cursor mirrors 7E:1CCB. Wrap semantics (mirror hardware).
  * - overlay draws into RGBA after bb_convert_pixels(); no PPU/VRAM writes.
+ * - close swallows Select+Start until release: the chord/Start press that
+ *   closes never reaches the game, so closing in-match can't pause it.
+ *   (Other buttons pass through; release+repress Start to pause.)
  *
  * Compile: same freestanding flags as build_wasm.sh. Engine headers give
  * g_ram with the correct type (same include set as bb_debug.c).
@@ -55,6 +58,7 @@
 static int menu_open;
 static unsigned prev_held;
 static unsigned lock;
+static unsigned swallow_mask;
 
 /* ---- 5x7 font (5 bits/row, bit4 = leftmost pixel) -----------------------
  * Glyphs needed: A,B,C,E,F,G,I,L,M,N,O,P,R,S,T,U,V,X 0-9 : / - space >
@@ -133,6 +137,7 @@ void bb_menu_init(void) {
   menu_open = 0;
   prev_held = 0;
   lock = 0;
+  swallow_mask = 0;
 }
 
 /* v1 loaded the game font from ROM; v2 uses the built-in 5x7 (see header).
@@ -147,15 +152,16 @@ void bb_menu_glyph_fix(unsigned char ascii, unsigned char tile_idx_0_63) {
 }
 
 int bb_menu_is_open(void) { return menu_open; }
-void bb_menu_open(void) { menu_open = 1; lock = BB_MENU_LOCK_FRAMES; }
-void bb_menu_close(void) { menu_open = 0; lock = 0; }
+void bb_menu_open(void) { menu_open = 1; lock = BB_MENU_LOCK_FRAMES; swallow_mask = 0; }
+void bb_menu_close(void) { menu_open = 0; lock = 0; swallow_mask = (PAD_SELECT | PAD_START); }
 void bb_menu_toggle(void) {
   if (menu_open) bb_menu_close();
   else bb_menu_open();
 }
 
 unsigned bb_menu_com(void) { return ram_get(W_COM); }
-unsigned bb_menu_battle(void) { return ram_get(W_BAT); }
+unsigned bb_menu_abi(void) { return 4; }
+unsigned bb_menu_dbg_mask(void) { return swallow_mask; }unsigned bb_menu_battle(void) { return ram_get(W_BAT); }
 unsigned bb_menu_time(void) { return ram_get(W_TIME); }
 unsigned bb_menu_gbomber(void) { return ram_get(W_GB); }
 unsigned bb_menu_cursor(void) { return ram_get(W_CUR) & 3u; }
@@ -205,6 +211,12 @@ void bb_menu_tick(unsigned held0) {
 unsigned bb_menu_game_pad(int seat, unsigned raw) {
   (void)seat;
   if (menu_open) return 0;
+  if (swallow_mask) {
+    if (seat != 0) return raw & 0xFFFu;
+    raw &= 0xFFFu;
+    if ((raw & swallow_mask) == 0) { swallow_mask = 0; return raw; }
+    return (raw & ~swallow_mask) & 0xFFFu;
+  }
   return raw & 0xFFFu;
 }
 
