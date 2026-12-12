@@ -224,3 +224,9 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Whole-map 0x03ff fill changes the panel itself across x22-239 y16-159, so the options panel lives on BG1 map 0x4000 as believed. Custom rows go on BG1 below the stock rows inside the panel area.
 - Key realization: probe writes lose to per-frame game register rewrites, but take-over code inside bb_run_frame post-sim pre-draw wins every frame, including scroll, layer, VRAM and WRAM writes. The C take-over redraws the full 9-row panel each frame while active.
 - Next: corner-marker run for exact scroll, then the menu C build (detector, 9 rows, glyph table from v3 indices, CHR bitmap scan fallback).
+
+## Item 2 design locked 2026-12-12 (take-over spec, build starts)
+- Detector: options triple tb82 D2 plus tb84 98 plus w24 12, stable 5 frames, then take over. Hysteresis after arming (tb82 drifts on game nav, proven). Disarm only on Start, which passes through so the game exits to stage select. No freeze (stock parity, sim and music keep running). No chord, no overlay, no shell button.
+- Rows 0-3 pass nav to the game (game draws cursor and values itself, my cursor follows 1CCB). Rows 4-8 intercept: seats write 14050 plus 2N directional Right 1 Left 0, stage writes 1CCD step wrap 0-7, 120f lockout, game cursor hidden via 1CCB 4 plus, custom OAM cursor plus sprite rows below panel at y160 172 184 196 208.
+- Glyphs: runtime CHR scan for v3 bitmaps in sprite area 0x6000-0x7FFF, sprite pal 7 from v3 PAL4, attr stolen from live game cursor with fallback. Slots 64-83 confirmed free. CGRAM saved at arm, restored at disarm, OAM slots parked at disarm.
+- Rows read 1 seat digit plus M tile 2 or C tile 0, stage row T tile 11 plus digit. No invented glyphs.
