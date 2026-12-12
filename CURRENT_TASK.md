@@ -98,3 +98,25 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Shell (69ef65a): stick axes 0.35 deadzone all seats, seat tags P1 kb/tch/[i] P2-5 [i]/-, hotplug rescan. DOM-verified incl 8 mapping cases. src/bb_shell.js synced (24429 B f4f4f0ca).
 - Normal Game (normal_probe.mjs): title NORMAL default -> Start -> story ice stage live, enemies patrol, timer counts (0:46->0:34 over 1000f), no crash over 4000f. Entry+play GREEN; full story playthrough out of scope (battle-mode first).
 - Probes committed 4d7ae2e and pushed. Remaining: timer WRAM address (deferred), longer Normal/battle soaks if desired.
+
+## User corrections 2026-12-12 (do not lose again)
+- Device tree is the project. Scratch and workspace src are not the project and not storage the user can access. Stop treating them as such. No new scratch files for this task.
+- Original feature list was given at project start and lost in compaction. Reconstructed from goal line until user corrects: freestanding wasm32 via snesrecomp lift-analyze-codegen only, no SDL-desktop, house JS shell with WebGL canvas plus WebAudio plus input bus plus multitap UI plus player-supplied ROM, battle-mode first, rollback online later, BM1 excluded, BM3-5 staged, base ROM Super Bomberman 2 USA only.
+- Rule: record user requirements to this device file immediately, verbatim, before other work.
+
+## Recovered original list 2026-12-12 (from supmet/scratch/CURRENT_TASK.md top entries, NOT scratch workspace)
+- Source entries: 2026-12-12 BOMBERMAN2-WEB reuse verdict plus CANDIDATE EVAL plus BB2 ROM STAGED.
+- Web equals crossplatform. Bomberman2 battle-first plus rollback online approved for spike. Backend snesrecomp SNES reuse. Netplay pattern MMX recomp-net lobby plus rollback, integrate not invent.
+- Shell reuse from supmet/page plus def7 frontend proven multi-game: index shell plus ROM loader/hash-swap plus IDB cache rename plus canvas scaler plus input bus plus WebAudio pump plus rAF driver plus PWA manifest/sw/icons plus wasm-sync release flow. NEW for BB2: bb_api.c plus multitap 4-pad plus battle UI plus lobby/rollback wiring plus self-made battle captures.
+- Release: new device repos (bb-recomp plus frontend share), Perchance generator page as web mirror (wasm byte-exact sync), GitHub page dist zip like dungeon-standalone. Web is one build, desktop plus mobile, no signing.
+- ROM scope: BM2 USA base only. BM3 Europe PAL 50Hz fork later. BM4/BM5 English localization 2026-02-05 likely translation-patched, refuse as base until proven clean.
+- Status vs this list: DONE bb_api.c, ROM loader/hash, IDB cache, canvas scaler, input bus, WebAudio pump, rAF driver, multitap seats, battle UI EX SETUP authentic font, self-made battle captures, byte-exact web mirror, device repos live. MISSING lobby/rollback wiring, PWA manifest/sw/icons verify, GitHub page dist zip, BM3-5 staged work.
+
+## Font sheets recovery 2026-12-12 (user screenshot proof, workspace scratch/full_*.png from parallel session)
+- Sheets on record now: full_comlevel (COM LEVEL 9-tile), full_battle (BATTLE), full_gbomber (G-BOMBER), full_digits (digits), plus full_colon/full_cursor2/full_inf/full_inf2/full_off/full_on/full_panel in workspace scratch.
+- Purpose: authentic EX SETUP v3 font source (live VRAM tiles plus live CGRAM palettes), superseding v2 built-in 5x7. v3 committed b8f9b5a as 57 tiles.
+- Debt: reconcile sheet PNGs into device tree (phone-local copy, no uploads) so the source is not scratch-only; verify BATTLE and G-BOMBER final letters close the set.
+
+## Correction 2026-12-12 (user, recorded verbatim as plan): EX SETUP menu is one enhancement inside a NEW menu that gives players more customization options. It is one item on the user list, not the whole battle UI. Plan: build the new menu as a multi-enhancement holder with EX SETUP battle config as entry one; remaining entries per user list to be added as given.
+
+## User list recovered 2026-12-12 (recorded verbatim before any other work): new player-customization menu holding multiple enhancements (EX SETUP battle config is one of them) PLUS editor and modding tools. That is the outstanding scope. Next: scope editor/modding against current slice (mod_runtime, content packs, diagnostics excluded per build_wasm.sh/SLICE) and propose integration order.
