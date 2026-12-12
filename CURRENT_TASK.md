@@ -136,3 +136,8 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - OPEN: the other enhancement entries for this menu are still missing from the record (lost with the original list). No new sections get built until each entry is recorded here verbatim.
 
 ## Correction 2026-12-12 (user verbatim): NO other sections. The new menu IS an expanded battle setup menu. Stock 4 options plus extra customization enhancements, integrated in-game replacing the game menu. Proceed: replace/expand the stock options flow in-game first (mapped bytes), then add the extra options as recorded.
+
+## Expanded battle setup research plan 2026-12-12 (recorded BEFORE action)
+- Font/text extraction was step one (done, v3). Step two is my research job: find the extra customizable battle settings beyond the stock 4.
+- Method: probe-driven only, no invention. Targets: per-seat MAN/COM bytes at char select, stage-select byte, SINGLE/TAG flag, anything adjacent to 1CA5/1CAB that changes with menu movement. Diff WRAM across menu positions like the options unlock (base-vs-base2 full-128KB diff method).
+- Output: candidate extra rows with proven bytes, then build them into the expanded in-game setup menu.
