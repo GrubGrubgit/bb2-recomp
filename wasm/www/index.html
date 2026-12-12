@@ -1,48 +1,254 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Super Bomberman 2 — WASM Port</title>
 <style>
-  body { background:#0b0b0f; color:#eee; font-family:system-ui,sans-serif; text-align:center; margin:0; padding:16px; }
-  #wrap { max-width:860px; margin:0 auto; }
-  canvas { background:#000; border:2px solid #333; border-radius:8px; image-rendering:pixelated; width:min(96vw,640px); height:auto; }
+  body { background:#0b0b0f; color:#eee; font-family:system-ui,sans-serif; margin:0; padding:16px; text-align:center; }
+  #wrap { max-width:900px; margin:0 auto; text-align:center; }
+  #bbNav { display:flex; gap:8px; align-items:center; justify-content:center; margin:6px 0 10px; }
+  #bbNav .bbBtn.on { background:#3f6d3f; }
+  canvas#game { background:#000; border:2px solid #333; border-radius:8px; image-rendering:pixelated; width:min(96vw,640px); height:auto; max-width:calc(100vw - 32px); }
   .row { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:10px 0; }
-  button { padding:9px 16px; border-radius:8px; border:1px solid #777; background:#2d2d2d; color:#fff; cursor:pointer; font-size:15px; }
-  button.primary { background:#1f5c2e; border-color:#3d8a4e; font-weight:bold; }
-  button:disabled { opacity:.45; cursor:default; }
+  .bbBtn { padding:9px 16px; border-radius:8px; border:1px solid #777; background:#2d2d2d; color:#fff !important; cursor:pointer; font-size:15px; white-space:nowrap; }
+  .bbBtn:active { transform:translateY(1px); }
+  .bbBtn:disabled { opacity:.45; cursor:default; }
+  .bbBtn.primary { background:#1f5c2e; border-color:#3d8a4e; font-weight:bold; }
+  .bbBtn.warn { background:#5c2323; border-color:#8a3d3a; }
+  .bbBtn.sm { padding:3px 10px; font-size:12px; }
   #status { min-height:1.5em; font-size:14px; opacity:.9; }
   .hint { font-size:12px; opacity:.7; max-width:720px; margin:8px auto; }
-  table { margin:8px auto; border-collapse:collapse; font-size:13px; }
-  td,th { border:1px solid #444; padding:4px 10px; }
+  .hint.left { text-align:left; }
+  table.keys { margin:8px auto; border-collapse:collapse; font-size:13px; }
+  table.keys td, table.keys th { border:1px solid #444; padding:4px 10px; }
   #pads span { display:inline-block; min-width:64px; padding:4px 8px; margin:2px; border:1px solid #555; border-radius:6px; font-size:13px; }
   #pads span.on { background:#1f5c2e; }
+  #playView, #devView { max-width:900px; margin:0 auto; }
+  #romRow, #transportRow { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin:8px 0; }
+  #romInput { max-width:260px; }
+  .devSec { border:1px solid #444; border-radius:8px; padding:8px; margin:8px auto; max-width:860px; text-align:left; }
+  .devSec h3 { margin:4px 0 8px; font-size:14px; }
+  .devSec .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .devSec code { font-size:12px; }
+  #logEl { width:100%; max-width:860px; height:110px; margin:8px auto; display:block; font:11px/1.4 monospace; text-align:left; background:#0a0a0a; color:#9f9; border:1px solid #333; border-radius:6px; padding:6px; overflow-y:auto; white-space:pre-wrap; box-sizing:border-box; }
+  .bbModal { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.55); padding:16px; box-sizing:border-box; }
+  .bbModal.on { display:flex; }
+  .bbCard { background:#141414; color:#eee; border:1px solid #555; border-radius:12px; padding:14px 16px; max-width:660px; width:100%; max-height:82vh; overflow-y:auto; text-align:left; box-sizing:border-box; }
+  .bbCard h2 { margin:0 0 8px; font-size:17px; }
+  .bbCard h3 { margin:12px 0 6px; font-size:14px; opacity:0.9; }
+  .bbCard .hint { text-align:left; margin:6px 0; max-width:none; }
+  .bbRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .bbRow label { font-size:13px; min-width:120px; }
+  .bbRow input[type=range] { flex:1; min-width:140px; }
+  .bbClose { float:right; }
+  .ctlRow { display:flex; gap:8px; align-items:center; margin:4px 0; font-size:13px; }
+  .ctlLab { width:110px; font-family:monospace; opacity:0.9; }
+  .ctlCodes { flex:1; font-family:monospace; font-size:12px; opacity:0.85; }
+  select { padding:8px 10px; border-radius:8px; max-width:300px; background:#222; color:#eee; border:1px solid #666; }
+  #touchPad { position:fixed; left:0; right:0; bottom:0; z-index:50; pointer-events:none; padding:8px 10px calc(10px + env(safe-area-inset-bottom)); display:none; justify-content:space-between; align-items:flex-end; gap:8px; background:none; border-top:none; }
+  #touchPad.on { display:flex; }
+  .tCluster { display:grid; gap:8px; pointer-events:none; }
+  .tSide { display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; }
+  #tDir { grid-template-columns:repeat(3, 56px); grid-template-rows:repeat(3, 56px); gap:0; }
+  #tDir .tBtn { border-radius:0; background:rgba(60,60,60,0.9); margin:-0.5px; }
+  #tDir .dUp { border-radius:12px 12px 0 0; }
+  #tDir .dLeft { border-radius:12px 0 0 12px; }
+  #tDir .dRight { border-radius:0 12px 12px 0; }
+  #tDir .dDown { border-radius:0 0 12px 12px; }
+  #tDir .dPivot { width:56px; height:56px; margin:-0.5px; background:rgba(60,60,60,0.9); border:1px solid #888; box-sizing:border-box; position:relative; }
+  #tDir .dPivot::after { content:""; position:absolute; left:50%; top:50%; width:22px; height:22px; transform:translate(-50%,-50%); border-radius:50%; background:rgba(160,160,160,0.5); }
+  #tBtn { grid-template-columns:repeat(3, 62px); grid-template-rows:repeat(3, 62px); gap:2px; }
+  #tSys { grid-template-columns:repeat(2, 68px); gap:8px; align-self:center; }
+  .tBtn { pointer-events:auto; border-radius:50%; border:2px solid #888; background:rgba(60,60,60,0.55); color:#fff; font-size:20px; touch-action:none; user-select:none; -webkit-user-select:none; box-sizing:border-box; width:62px; height:62px; }
+  .tBtn.pressed { background:rgba(200,200,80,0.75); }
+  .tShoulder { width:132px; height:44px; border-radius:12px; font-size:18px; font-weight:bold; }
+  .tSmall { width:68px; height:44px; border-radius:22px; font-size:13px; }
+  body.padOn { padding-bottom:320px; }
+  @media (max-width:560px) {
+    #touchPad { gap:4px; padding-left:6px; padding-right:6px; }
+    .tSide { gap:6px; }
+    #tDir { grid-template-columns:repeat(3, 42px); grid-template-rows:repeat(3, 42px); }
+    #tDir .dPivot { width:42px; height:42px; }
+    #tDir .tBtn { width:42px; height:42px; font-size:15px; }
+    #tDir .dPivot::after { width:16px; height:16px; }
+    #tBtn { grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(3, 46px); gap:1px; }
+    #tBtn .tBtn { width:46px; height:46px; font-size:15px; }
+    .tShoulder { width:76px; height:36px; font-size:15px; }
+    #tSys { grid-template-columns:56px; grid-template-rows:repeat(2, 40px); gap:6px; }
+    .tSmall { width:56px; height:40px; font-size:11px; }
+    body.padOn { padding-bottom:260px; }
+  }
 </style>
-</head>
-<body>
 <div id="wrap">
-  <h1>Super Bomberman 2 — WASM</h1>
-  <div class="hint">Static-recomp port. No ROM ships here — pick your own <b>Super Bomberman 2 (USA)</b> dump. It stays in your browser (verified locally, crc32 <code>9c1f11e4</code>).</div>
-  <div class="row">
-    <input type="file" id="romInput" accept=".sfc,.smc,.bin">
-    <button id="bootBtn" class="primary" disabled>Boot</button>
-    <button id="audioBtn" disabled>Enable audio</button>
-    <button id="menuBtn" disabled>EX SETUP (Shift+Enter)</button>
+  <h1 style="margin:6px 0;">Super Bomberman 2 — WASM</h1>
+  <div class="hint">Static-recomp port. No ROM ships here — pick your own <b>Super Bomberman 2 (USA)</b> dump. It stays in your browser (verified locally, crc32 <code>9c1f11e4</code>; optionally cached in IndexedDB).</div>
+  <div id="bbNav">
+    <button class="bbBtn" id="navPlay">▶ Play</button>
+    <button class="bbBtn" id="navDev">🛠 Dev</button>
   </div>
-  <div id="status">Pick a ROM to begin.</div>
-  <canvas id="game" width="256" height="224"></canvas>
-  <div class="row" id="pads"><span id="pad0">P1 -</span><span id="pad1">P2 -</span><span id="pad2">P3 -</span><span id="pad3">P4 -</span><span id="pad4">P5 -</span></div>
-  <table>
-    <tr><th>Button</th><th>P1 key</th><th>Bits</th></tr>
-    <tr><td>D-pad</td><td>Arrows</td><td>Up 10 / Dn 20 / Lf 40 / Rt 80</td></tr>
-    <tr><td>B / A</td><td>Z / X</td><td>01 / 100</td></tr>
-    <tr><td>Y / X</td><td>A / S</td><td>02 / 200</td></tr>
-    <tr><td>L / R</td><td>Q / W</td><td>400 / 800</td></tr>
-    <tr><td>Select / Start</td><td>Shift / Enter</td><td>04 / 08</td></tr>
-  </table>
-  <div class="hint">P2–P4: plug gamepads (standard mapping: Start=9, Select=8, A=0/B, B=1/A, X=2/Y, Y=3/X, L=4, R=5, dpad=12-15). Multitap is on port 2 (5 seats). Battle Mode supports up to 4 players.</div>
+  <div id="playView">
+    <div id="romRow">
+      <label class="bbBtn primary" for="romInput" title="Load your dumped BB2 ROM">📂 Load ROM</label>
+      <input type="file" id="romInput" accept=".sfc,.smc,.bin">
+      <button class="bbBtn" id="loadCachedBtn" title="Attach the ROM cached in IndexedDB">⭳ load cached</button>
+      <button class="bbBtn" id="wipeBtn" title="Clear cached ROM">wipe cache</button>
+      <button class="bbBtn" id="installBtn" title="Install as app" hidden>⭳ install</button>
+    </div>
+    <div id="transportRow">
+      <button class="bbBtn primary" id="bootBtn" disabled>Boot</button>
+      <button class="bbBtn" id="audioBtn" disabled>Enable audio</button>
+      <button class="bbBtn" id="menuBtn" disabled>EX SETUP (Shift+Enter)</button>
+    </div>
+    <div class="row">
+      <button class="bbBtn" data-open="controlsModal" title="Keyboard, gamepad, and touch setup">🎮 Controls</button>
+      <button class="bbBtn" data-open="audioModal" title="Volume">🔊 Audio</button>
+      <button class="bbBtn" data-open="displayModal" title="Scaling and fullscreen">🖥 Display</button>
+      <button class="bbBtn" id="padToggle" title="Toggle touch controls">🎮 touch</button>
+    </div>
+    <div id="status">Pick a ROM to begin.</div>
+    <canvas id="game" width="256" height="224"></canvas>
+    <div class="row" id="pads"><span id="pad0">P1 -</span><span id="pad1">P2 -</span><span id="pad2">P3 -</span><span id="pad3">P4 -</span><span id="pad4">P5 -</span></div>
+    <table class="keys">
+      <tr><th>Button</th><th>P1 key</th><th>Bits</th></tr>
+      <tr><td>D-pad</td><td>Arrows</td><td>Up 10 / Dn 20 / Lf 40 / Rt 80</td></tr>
+      <tr><td>B / A (bomb)</td><td>Z / X</td><td>01 / 100</td></tr>
+      <tr><td>Y / X</td><td>A / S</td><td>02 / 200</td></tr>
+      <tr><td>L / R</td><td>Q / W</td><td>400 / 800</td></tr>
+      <tr><td>Select / Start</td><td>Shift / Enter</td><td>04 / 08</td></tr>
+    </table>
+    <div class="hint">P1: keyboard (arrows + Z/X/A/S/Q/W, Shift, Enter), touch pad (🎮), or gamepad 1. P2–P5: plug gamepads (standard mapping: Start=9, Select=8, A=0, B=1, X=2, Y=3, L=4, R=5, dpad=12-15). Multitap is on port 2 (5 seats). Battle Mode supports up to 4 players.</div>
+  </div>
+  <div id="devView" hidden>
+    <div class="devSec">
+      <h3>ROM / WASM diagnostics</h3>
+      <div class="row"><span>ROM:</span><code id="romInfo">none</code></div>
+      <div class="row"><span>WASM:</span><code id="wasmInfo">not loaded</code></div>
+      <div class="row"><span>EX SETUP:</span><code id="menuInfo">not booted</code></div>
+    </div>
+    <div class="devSec">
+      <h3>Shell log</h3>
+      <textarea id="logEl" readonly></textarea>
+    </div>
+  </div>
+  <div class="bbModal" id="controlsModal" aria-hidden="true">
+    <div class="bbCard">
+      <button class="bbBtn sm bbClose" data-close>✕ close</button>
+      <h2>🎮 Controls</h2>
+      <div class="hint">Keyboard defaults below. Gamepad (USB/Bluetooth via the Gamepad API) and touch pad work alongside. P1 = keyboard + touch + gamepad 1 merged.</div>
+      <h3>Keyboard (P1)</h3>
+      <div id="keyList">
+        <div class="ctlRow"><span class="ctlLab">Move</span><span class="ctlCodes">ArrowUp/Down/Left/Right</span></div>
+        <div class="ctlRow"><span class="ctlLab">B / A</span><span class="ctlCodes">KeyZ / KeyX</span></div>
+        <div class="ctlRow"><span class="ctlLab">Y / X</span><span class="ctlCodes">KeyA / KeyS</span></div>
+        <div class="ctlRow"><span class="ctlLab">L / R</span><span class="ctlCodes">KeyQ / KeyW</span></div>
+        <div class="ctlRow"><span class="ctlLab">Select / Start</span><span class="ctlCodes">Shift / Enter (chord = EX SETUP)</span></div>
+      </div>
+      <h3>Gamepad / Bluetooth controller</h3>
+      <div class="hint" id="padsEl">—</div>
+      <div class="bbRow"><button class="bbBtn sm" id="refreshPadsBtn">rescan gamepads</button></div>
+      <h3>Touch pad</h3>
+      <div class="bbRow">
+        <label for="touchScale">Size</label>
+        <input type="range" id="touchScale" min="0.6" max="1.6" step="0.01">
+        <span id="touchScaleVal">100%</span>
+      </div>
+      <div class="bbRow">
+        <label for="touchOpacity">Opacity</label>
+        <input type="range" id="touchOpacity" min="0.2" max="1" step="0.01">
+        <span id="touchOpacityVal">85%</span>
+      </div>
+      <div class="bbRow">
+        <button class="bbBtn sm" id="touchShowBtn">toggle pad</button>
+        <button class="bbBtn sm" id="resetTouchBtn">reset touch layout</button>
+      </div>
+    </div>
+  </div>
+  <div class="bbModal" id="audioModal" aria-hidden="true">
+    <div class="bbCard">
+      <button class="bbBtn sm bbClose" data-close>✕ close</button>
+      <h2>🔊 Audio</h2>
+      <div class="hint">Title music starts ~3s after boot (first sound ~frame 173 @48kHz). Volume persists per device.</div>
+      <div class="bbRow">
+        <label for="masterVol">Volume</label>
+        <input type="range" id="masterVol" min="0" max="1" step="0.01">
+        <span id="masterVolVal">80%</span>
+      </div>
+      <div class="bbRow">
+        <label for="muteChk">Mute all</label>
+        <input type="checkbox" id="muteChk">
+      </div>
+    </div>
+  </div>
+  <div class="bbModal" id="displayModal" aria-hidden="true">
+    <div class="bbCard">
+      <button class="bbBtn sm bbClose" data-close>✕ close</button>
+      <h2>🖥 Display</h2>
+      <div class="hint">Canvas scaling and fullscreen. 256x224 scaled with pixelated rendering.</div>
+      <div class="bbRow">
+        <label for="canvasScale">Canvas scale</label>
+        <select id="canvasScale">
+          <option value="auto">Auto (fit width)</option>
+          <option value="2">2x (512px)</option>
+          <option value="3">3x (768px)</option>
+          <option value="4">4x (1024px)</option>
+        </select>
+      </div>
+      <div class="bbRow">
+        <button class="bbBtn sm" id="fsBtn">⛶ fullscreen canvas</button>
+      </div>
+    </div>
+  </div>
+  <div id="touchPad">
+    <div class="tSide">
+      <button class="tBtn tShoulder" data-pad="l">L</button>
+      <div class="tCluster" id="tDir">
+        <span></span><button class="tBtn dUp" data-pad="up">▲</button><span></span>
+        <button class="tBtn dLeft" data-pad="left">◀</button><span class="dPivot"></span><button class="tBtn dRight" data-pad="right">▶</button>
+        <span></span><button class="tBtn dDown" data-pad="down">▼</button><span></span>
+      </div>
+    </div>
+    <div class="tCluster" id="tSys">
+      <button class="tBtn tSmall" data-pad="select">SEL</button>
+      <button class="tBtn tSmall" data-pad="start">STA</button>
+    </div>
+    <div class="tSide">
+      <button class="tBtn tShoulder" data-pad="r">R</button>
+      <div class="tCluster" id="tBtn">
+        <span></span><button class="tBtn" data-pad="x">X</button><span></span>
+        <button class="tBtn" data-pad="y">Y</button><span></span><button class="tBtn" data-pad="a">A</button>
+        <span></span><button class="tBtn" data-pad="b">B</button><span></span>
+      </div>
+    </div>
+  </div>
 </div>
-<script src="bb_shell.js"></script>
-</body>
-</html>
+<script>
+// BB2 boot-error reporter - classic script so it runs even if the shell below
+// fails to load. Surfaces the real error in #status + #bbBootErr.
+(function () {
+  var box = null, status = null;
+  function ensure() {
+    if (!box) {
+      box = document.createElement('pre');
+      box.id = 'bbBootErr';
+      box.style.cssText = 'max-width:860px;margin:8px auto;text-align:left;font:11px/1.4 monospace;color:#f88;background:#200;border:1px solid #844;border-radius:6px;padding:6px;white-space:pre-wrap;';
+      box.hidden = true;
+      var wrap = document.getElementById('wrap') || document.body;
+      wrap.appendChild(box);
+    }
+    if (!status) status = document.getElementById('status');
+    return box;
+  }
+  function show(msg) {
+    try {
+      var b = ensure();
+      b.hidden = false;
+      b.textContent += (b.textContent ? '\n' : '') + msg;
+      if (status) status.textContent = 'Boot error: ' + String(msg).split('\n')[0];
+    } catch (e) {}
+  }
+  window.addEventListener('error', function (ev) {
+    var m = (ev && (ev.message || (ev.error && ev.error.stack) || ev.error)) || 'unknown script error';
+    show('error: ' + m + (ev && ev.filename ? ' @ ' + ev.filename + ':' + ev.lineno : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (ev) {
+    var r = ev && ev.reason;
+    show('promise: ' + ((r && (r.stack || r.message)) || r));
+  });
+})();
+</script>
+<script src="src/bb_shell.js"></script>

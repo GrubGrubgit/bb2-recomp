@@ -1,21 +1,53 @@
-/* BB2 house shell: loads bb2.wasm, runs frames, presents video + audio, 5-seat input. */
+/* BB2 house shell: loads bb2.wasm, runs frames, presents video + audio, 5-seat input.
+ * Shell UI (ported from the SM shell): Play/Dev views, Controls/Audio/Display
+ * modals, touch pad, gamepad status, canvas scale, persisted prefs, IndexedDB
+ * ROM cache, PWA install wiring, dev log. Engine contract (bb_boot / set_pad /
+ * run_frame / video_ptr / audio_read + EX SETUP toggle) is unchanged. */
 (function () {
   var EXPECTED_CRC = 0x9c1f11e4;
   var W = 256, H = 224;
-  var canvas = document.getElementById('game');
+  function $(id) { return document.getElementById(id); }
+  var canvas = $('game');
   var ctx = canvas.getContext('2d');
-  var statusEl = document.getElementById('status');
-  var romInput = document.getElementById('romInput');
-  var bootBtn = document.getElementById('bootBtn');
-  var audioBtn = document.getElementById('audioBtn');
-  var menuBtn = document.getElementById('menuBtn');
+  var statusEl = $('status');
+  var romInput = $('romInput');
+  var bootBtn = $('bootBtn');
+  var audioBtn = $('audioBtn');
+  var menuBtn = $('menuBtn');
   var romBytes = null;
   var ex = null, mem8 = null, mem32 = null;
   var running = false;
   var pads = [0, 0, 0, 0, 0];
-  var audioCtx = null, audioOn = false;
+  var audioCtx = null, audioOn = false, masterGain = null;
 
-  function status(s) { statusEl.textContent = s; }
+  function status(s) { if (statusEl) statusEl.textContent = s; }
+  function log(m) {
+    try {
+      var el = $('logEl');
+      if (el) { el.value += (el.value ? '\n' : '') + m; el.scrollTop = el.scrollHeight; }
+    } catch (e) {}
+    try { console.log('[bb]', m); } catch (e2) {}
+  }
+  function devInfo() {
+    try {
+      var ri = $('romInfo');
+      if (ri) ri.textContent = romBytes ? (romBytes.length + ' bytes, crc32 ' + ('00000000' + crc32(romBytes).toString(16)).slice(-8)) : 'none';
+    } catch (e) {}
+    try {
+      var wi = $('wasmInfo');
+      if (wi) wi.textContent = ex ? 'loaded (bb_boot/bb_run_frame live)' : 'not loaded';
+    } catch (e2) {}
+    try {
+      var mi = $('menuInfo');
+      if (mi) {
+        if (!ex || !ex.bb_menu_is_open) { mi.textContent = running ? 'running (menu n/a)' : 'not booted'; }
+        else {
+          var abi = ex.bb_menu_abi ? ex.bb_menu_abi() : '?';
+          mi.textContent = 'open=' + ex.bb_menu_is_open() + ' abi=' + abi;
+        }
+      }
+    } catch (e3) {}
+  }
 
   // crc32 (IEEE) for ROM check
   var crcTable = (function () {
@@ -33,29 +65,131 @@
     return (c ^ 0xffffffff) >>> 0;
   }
 
+  // ---- tiny IndexedDB ROM cache (local only, never leaves the browser) ----
+  var IDB_DB = 'bb2-shell', IDB_STORE = 'kv', IDB_KEY = 'rom';
+  function idbOpen() {
+    return new Promise(function (res, rej) {
+      try {
+        var rq = indexedDB.open(IDB_DB, 1);
+        rq.onupgradeneeded = function () { try { rq.result.createObjectStore(IDB_STORE); } catch (e) {} };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = function () { rej(rq.error || new Error('idb open failed')); };
+      } catch (e) { rej(e); }
+    });
+  }
+  function idbSet(key, val) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        try {
+          var tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(val, key);
+          tx.oncomplete = function () { try { db.close(); } catch (e) {} res(); };
+          tx.onerror = function () { rej(tx.error || new Error('idb put failed')); };
+        } catch (e) { rej(e); }
+      });
+    });
+  }
+  function idbGet(key) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        try {
+          var tx = db.transaction(IDB_STORE, 'readonly');
+          var rq = tx.objectStore(IDB_STORE).get(key);
+          rq.onsuccess = function () { try { db.close(); } catch (e) {} res(rq.result || null); };
+          rq.onerror = function () { rej(rq.error || new Error('idb get failed')); };
+        } catch (e) { rej(e); }
+      });
+    });
+  }
+  function idbDel(key) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        try {
+          var tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).delete(key);
+          tx.oncomplete = function () { try { db.close(); } catch (e) {} res(); };
+          tx.onerror = function () { rej(tx.error || new Error('idb del failed')); };
+        } catch (e) { rej(e); }
+      });
+    });
+  }
+
+  function validRomFile(f) {
+    if (!f) return 'no file picked';
+    var n = (f.name || '').toLowerCase();
+    if (n && !(/(\.sfc|\.smc|\.bin)$/.test(n))) return '"' + f.name + '" does not look like a ROM (want .sfc/.smc/.bin) — still trying.';
+    return null;
+  }
+
+  function onRomBytes(bytes, name) {
+    romBytes = bytes;
+    var crc = crc32(romBytes);
+    var hex = ('00000000' + crc.toString(16)).slice(-8);
+    if (romBytes.length !== 1048576) {
+      status('ROM size ' + romBytes.length + ' (expected 1048576). Trying anyway — crc32=' + hex);
+    } else {
+      status('ROM ready: ' + name + ' crc32=' + hex + (crc === EXPECTED_CRC ? ' (match)' : ' (WARNING: expected 9c1f11e4)'));
+    }
+    log('rom: ' + name + ' ' + romBytes.length + ' bytes crc32=' + hex);
+    bootBtn.disabled = false;
+    devInfo();
+    try { idbSet(IDB_KEY, romBytes).then(function () { log('rom cached in IndexedDB'); }).catch(function (e) { log('cache note: ' + (e && e.message || e)); }); } catch (e) {}
+  }
+
   romInput.addEventListener('change', function () {
     var f = romInput.files[0];
     if (!f) return;
+    var warn = validRomFile(f);
+    if (warn) { status(warn); log(warn); }
+    else status('Reading ' + f.name + '…');
     var r = new FileReader();
-    r.onload = function () {
-      romBytes = new Uint8Array(r.result);
-      var crc = crc32(romBytes);
-      var hex = ('00000000' + crc.toString(16)).slice(-8);
-      if (romBytes.length !== 1048576) {
-        status('ROM size ' + romBytes.length + ' (expected 1048576). Trying anyway — crc32=' + hex);
-      } else {
-        status('ROM ready: ' + f.name + ' crc32=' + hex + (crc === EXPECTED_CRC ? ' (match)' : ' (WARNING: expected 9c1f11e4)'));
-      }
-      bootBtn.disabled = false;
-    };
+    r.onload = function () { onRomBytes(new Uint8Array(r.result), f.name); };
     r.readAsArrayBuffer(f);
   });
+
+  var loadCachedBtn = $('loadCachedBtn');
+  if (loadCachedBtn) loadCachedBtn.addEventListener('click', function () {
+    status('Loading cached ROM…');
+    idbGet(IDB_KEY).then(function (c) {
+      if (!c || c.length < 0x100000) { status('no cached ROM found — drop a ROM file'); return; }
+      var u8 = c instanceof Uint8Array ? c : new Uint8Array(c);
+      onRomBytes(u8, 'IndexedDB-cache');
+    }).catch(function (e) { status('cache error: ' + (e && e.message || e)); });
+  });
+  var wipeBtn = $('wipeBtn');
+  if (wipeBtn) wipeBtn.addEventListener('click', function () {
+    idbDel(IDB_KEY).then(function () { log('IndexedDB cache wiped.'); status('Cache wiped — drop a ROM to reload.'); })
+      .catch(function (e) { status('wipe error: ' + (e && e.message || e)); });
+  });
+  // Drag-drop ROM onto the wrap.
+  try {
+    var wrap = $('wrap');
+    if (wrap) {
+      wrap.addEventListener('dragover', function (e) { e.preventDefault(); });
+      wrap.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!f) return;
+        var warn = validRomFile(f);
+        status(warn || ('Reading ' + f.name + '…'));
+        var r = new FileReader();
+        r.onload = function () { onRomBytes(new Uint8Array(r.result), f.name); };
+        r.readAsArrayBuffer(f);
+      });
+    }
+  } catch (e) {}
+  // If a cached ROM exists, say so up front.
+  try {
+    idbGet(IDB_KEY).then(function (c) {
+      if (c && c.length >= 0x100000 && !romBytes) status('Cached ROM found — tap load cached or drop a file.');
+    }).catch(function () {});
+  } catch (e) {}
 
   // P1 keyboard
   var keyMap = {
     ArrowUp: 0x10, ArrowDown: 0x20, ArrowLeft: 0x40, ArrowRight: 0x80,
     z: 0x01, Z: 0x01,           // B
-    x: 0x100, X: 0x100,         // A
+    x: 0x100, X: 0x100,         // A (bomb)
     a: 0x02, A: 0x02,           // Y
     s: 0x200, S: 0x200,         // X button
     q: 0x400, Q: 0x400,         // L
@@ -74,21 +208,26 @@
     return w & 0xfff;
   }
 
-  // Gamepads for seats 1..4 (and seat 0 if no keyboard? keyboard wins for P1)
+  // ---- touch pad (P1 bits, merged with keyboard + gamepad 1) ----
+  var TOUCH_BITS = { up: 0x10, down: 0x20, left: 0x40, right: 0x80, b: 0x01, a: 0x100, y: 0x02, x: 0x200, l: 0x400, r: 0x800, select: 0x04, start: 0x08 };
+  var touchMask = 0;
+  function loadNum(k, d) { try { var v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? v : d; } catch (e) { return d; } }
+
+  // Gamepads: standard mapping, gamepad i drives seat i (5 seats, multitap on port 2).
   function readGamepads() {
     var out = [0, 0, 0, 0, 0];
     var gps = [];
     try { gps = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) {}
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 5; i++) {
       var gp = gps[i];
       if (!gp || !gp.connected) continue;
       var w = 0;
       var b = gp.buttons;
       function pb(n) { return b[n] && b[n].pressed; }
-      if (pb(1)) w |= 0x01;   // B (A on xbox? SNES B = gamepad B(index1)? use: btn0=A->SNES A? keep simple)
+      if (pb(1)) w |= 0x01;   // B
       if (pb(0)) w |= 0x100;  // A
       if (pb(3)) w |= 0x02;   // Y
-      if (pb(2)) w |= 0x200;  // X
+      if (pb(2)) w |= 0x200;  // X button
       if (pb(8)) w |= 0x04;   // Select
       if (pb(9)) w |= 0x08;   // Start
       if (pb(12)) w |= 0x10;  // Up
@@ -97,7 +236,7 @@
       if (pb(15)) w |= 0x80;  // Right
       if (pb(4)) w |= 0x400;  // L
       if (pb(5)) w |= 0x800;  // R
-      out[i + 1] = w & 0xfff;
+      out[i] = w & 0xfff;
     }
     return out;
   }
@@ -108,11 +247,25 @@
       if (el) el.className = pads[i] ? 'on' : '';
     }
   }
+  function refreshPadList() {
+    var padsEl = $('padsEl');
+    if (!padsEl) return;
+    try {
+      var gps = navigator.getGamepads ? navigator.getGamepads() : [];
+      var names = [];
+      for (var i = 0; i < gps.length; i++) {
+        var g = gps[i];
+        if (g && g.connected) names.push('[' + i + '] ' + String(g.id).slice(0, 44));
+      }
+      padsEl.textContent = names.length ? names.join(' · ') : 'no gamepad detected — press any button and rescan';
+    } catch (e) { padsEl.textContent = 'gamepad API unavailable'; }
+  }
 
   // EX SETUP menu hook (bb_menu.c): the button calls the toggle export
   // directly. Keyboard Shift+Enter needs no listener here — keyMap already
   // turns it into the Select+Start chord (0x04|0x08), which bb_menu_tick
   // edge-detects natively (a separate keydown toggle would double-toggle).
+  // Touch SEL+STA sets the same two bits, so the chord works there too.
   if (menuBtn) menuBtn.addEventListener('click', function () {
     try {
       if (ex && ex.bb_menu_toggle) {
@@ -120,6 +273,8 @@
         var open = ex.bb_menu_is_open ? ex.bb_menu_is_open() : -1;
         status(open === 1 ? 'EX SETUP open — arrows change, Start closes.' :
                open === 0 ? 'Running.' : 'Menu toggled.');
+        log('menu toggle -> open=' + open);
+        devInfo();
       } else {
         status('Menu not available in this build.');
       }
@@ -132,7 +287,7 @@
     status('Loading bb2.wasm…');
     var wasmBuf;
     try {
-      var resp = await fetch('bb2.wasm');
+      var resp = await fetch('src/bb2.wasm');
       wasmBuf = await resp.arrayBuffer();
     } catch (e) {
       status('Failed to fetch bb2.wasm: ' + e);
@@ -168,10 +323,16 @@
     refreshMem();
     mem8.set(romBytes, romPtr);
     var rc = ex.bb_boot(romPtr, romBytes.length);
+    log('bb_boot rc=' + rc);
     if (rc !== 0) { status('bb_boot failed rc=' + rc); return; }
     status('Running — title music should start ~3s in. Press Enter (Start).');
     audioBtn.disabled = false;
     if (menuBtn && ex && ex.bb_menu_toggle) menuBtn.disabled = false;
+    try {
+      if (ex.bb_menu_abi) log('menu abi=' + ex.bb_menu_abi());
+      if (ex.bb_menu_dbg_mask !== undefined) log('menu dbg ready');
+    } catch (e) {}
+    devInfo();
     running = true;
     var img = ctx.createImageData(W, H);
     var last = performance.now(), acc = 0;
@@ -184,7 +345,7 @@
       var steps = 0;
       while (acc >= 1000 / 60 && steps < 3) {
         var gpPads = readGamepads();
-        pads[0] = readKeyboardP1();
+        pads[0] = (readKeyboardP1() | touchMask | (gpPads[0] || 0)) & 0xfff;
         for (var s = 1; s < 5; s++) pads[s] = gpPads[s] || 0;
         for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]);
         ex.bb_run_frame();
@@ -203,11 +364,26 @@
     requestAnimationFrame(frame);
   });
 
+  // ---- audio: ScriptProcessor through a master gain (persisted vol/mute) ----
+  function applyAudioPrefs() {
+    var v = loadNum('bbVol', 0.8), m = false;
+    try { m = localStorage.getItem('bbMuted') === '1'; } catch (e) {}
+    var mv = $('masterVol'), mvv = $('masterVolVal'), mc = $('muteChk');
+    if (mv) mv.value = String(v);
+    if (mvv) mvv.textContent = Math.round(v * 100) + '%';
+    if (mc) mc.checked = m;
+    try { if (masterGain) masterGain.gain.value = m ? 0 : v; } catch (e2) {}
+  }
   audioBtn.addEventListener('click', function () {
     if (!ex || audioOn) return;
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { status('WebAudio unavailable'); return; }
     audioCtx = new AC({ sampleRate: 48000 });
+    masterGain = audioCtx.createGain();
+    var v = loadNum('bbVol', 0.8), m = false;
+    try { m = localStorage.getItem('bbMuted') === '1'; } catch (e) {}
+    masterGain.gain.value = m ? 0 : v;
+    masterGain.connect(audioCtx.destination);
     var node = audioCtx.createScriptProcessor(4096, 0, 2);
     var tmpPtr = ex.malloc(4096 * 4);
     node.onaudioprocess = function (e) {
@@ -223,10 +399,173 @@
       }
       for (var j = got; j < n; j++) { L[j] = 0; R[j] = 0; }
     };
-    node.connect(audioCtx.destination);
+    node.connect(masterGain);
     audioCtx.resume();
     audioOn = true;
     audioBtn.disabled = true;
     status('Audio on — title music from f173.');
+    log('audio on @48kHz');
   });
+
+  // ---- shell modals (open/close) ----
+  try {
+    document.querySelectorAll('[data-open]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var m = document.getElementById(b.getAttribute('data-open'));
+        if (m) { m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); }
+      });
+    });
+    document.querySelectorAll('[data-close]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var m = b.closest('.bbModal');
+        if (m) { m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); }
+      });
+    });
+    document.querySelectorAll('.bbModal').forEach(function (m) {
+      m.addEventListener('click', function (e) {
+        if (e.target === m) { m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); }
+      });
+    });
+  } catch (e) {}
+
+  // ---- display: canvas scale + fullscreen (persisted) ----
+  try {
+    var scaleSel = $('canvasScale');
+    var savedScale = 'auto';
+    try { savedScale = localStorage.getItem('bbCanvasScale') || 'auto'; } catch (e) {}
+    if (scaleSel) {
+      scaleSel.value = savedScale;
+      var applyScale = function () {
+        var v = scaleSel.value;
+        try { localStorage.setItem('bbCanvasScale', v); } catch (e) {}
+        canvas.style.width = (v === 'auto') ? '' : ((256 * parseInt(v, 10)) + 'px');
+      };
+      scaleSel.addEventListener('change', applyScale);
+      applyScale();
+    }
+    var fsBtn = $('fsBtn');
+    if (fsBtn) fsBtn.addEventListener('click', function () {
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (canvas.requestFullscreen) canvas.requestFullscreen();
+      } catch (e) {}
+    });
+  } catch (e) {}
+
+  // ---- touch pad wiring ----
+  try {
+    var touchPad = $('touchPad');
+    var padWanted = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+    var setTouchVisible = function (v) {
+      if (!touchPad) return;
+      touchPad.classList.toggle('on', v);
+      try { document.body.classList.toggle('padOn', v); } catch (e) {}
+    };
+    var applyTouchPrefs = function () {
+      var s = loadNum('bbTouchScale', 1), o = loadNum('bbTouchOpacity', 0.85);
+      var tS = $('touchScale'), tSV = $('touchScaleVal'), tO = $('touchOpacity'), tOV = $('touchOpacityVal');
+      if (tS) tS.value = String(s);
+      if (tO) tO.value = String(o);
+      if (tSV) tSV.textContent = Math.round(s * 100) + '%';
+      if (tOV) tOV.textContent = Math.round(o * 100) + '%';
+      if (touchPad) { touchPad.style.transform = 'scale(' + s + ')'; touchPad.style.transformOrigin = 'bottom center'; touchPad.style.opacity = String(o); }
+    };
+    var tScale = $('touchScale'), tOp = $('touchOpacity');
+    if (tScale) tScale.addEventListener('input', function () { try { localStorage.setItem('bbTouchScale', tScale.value); } catch (e) {} applyTouchPrefs(); });
+    if (tOp) tOp.addEventListener('input', function () { try { localStorage.setItem('bbTouchOpacity', tOp.value); } catch (e) {} applyTouchPrefs(); });
+    var tShow = $('touchShowBtn');
+    if (tShow) tShow.addEventListener('click', function () { var pt = $('padToggle'); if (pt) pt.click(); });
+    var tReset = $('resetTouchBtn');
+    if (tReset) tReset.addEventListener('click', function () { try { localStorage.removeItem('bbTouchScale'); localStorage.removeItem('bbTouchOpacity'); } catch (e) {} applyTouchPrefs(); });
+    applyTouchPrefs();
+    var padToggle = $('padToggle');
+    var isCoarseHash = false;
+    try { isCoarseHash = (location.hash || '').toLowerCase().indexOf('#/dev') !== 0 && padWanted; } catch (e) {}
+    if (padToggle) padToggle.addEventListener('click', function () {
+      padWanted = !touchPad.classList.contains('on');
+      setTouchVisible(padWanted);
+    });
+    // Start visible on touch-coarse devices (Play view only; Dev hides it).
+    try {
+      var dev = (location.hash || '').toLowerCase().indexOf('#/dev') === 0;
+      setTouchVisible(padWanted && !dev);
+      window.__bbSetTouchVisible = setTouchVisible;
+      window.__bbPadWanted = function () { return padWanted; };
+    } catch (e) { setTouchVisible(padWanted); }
+    if (touchPad) touchPad.querySelectorAll('[data-pad]').forEach(function (b) {
+      var name = b.getAttribute('data-pad');
+      var bit = TOUCH_BITS[name] || 0;
+      var on = function (e) { e.preventDefault(); b.classList.add('pressed'); touchMask |= bit; };
+      var off = function (e) { e.preventDefault(); b.classList.remove('pressed'); touchMask &= ~bit; };
+      b.addEventListener('pointerdown', on);
+      b.addEventListener('pointerup', off);
+      b.addEventListener('pointercancel', off);
+      b.addEventListener('pointerleave', off);
+      b.addEventListener('lostpointercapture', off);
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    });
+  } catch (e) {}
+
+  // ---- gamepad status ----
+  try {
+    var rpb = $('refreshPadsBtn');
+    if (rpb) rpb.addEventListener('click', refreshPadList);
+    refreshPadList();
+  } catch (e) {}
+
+  // ---- audio prefs ----
+  try {
+    var mv2 = $('masterVol'), mc2 = $('muteChk');
+    if (mv2) mv2.addEventListener('input', function () { try { localStorage.setItem('bbVol', mv2.value); } catch (e) {} applyAudioPrefs(); });
+    if (mc2) mc2.addEventListener('change', function () { try { localStorage.setItem('bbMuted', mc2.checked ? '1' : '0'); } catch (e) {} applyAudioPrefs(); });
+    applyAudioPrefs();
+  } catch (e) {}
+
+  // ---- Play/Dev hash views ----
+  try {
+    var playView = $('playView'), devView = $('devView'), navPlay = $('navPlay'), navDev = $('navDev');
+    var applyHash = function () {
+      var dev = (location.hash || '').toLowerCase().indexOf('#/dev') === 0;
+      if (playView) playView.hidden = dev;
+      if (devView) devView.hidden = !dev;
+      if (navPlay) navPlay.classList.toggle('on', !dev);
+      if (navDev) navDev.classList.toggle('on', dev);
+      try {
+        if (window.__bbSetTouchVisible && window.__bbPadWanted) window.__bbSetTouchVisible(window.__bbPadWanted() && !dev);
+      } catch (e) {}
+      if (dev) devInfo();
+    };
+    window.addEventListener('hashchange', applyHash);
+    if (navPlay) navPlay.addEventListener('click', function () { location.hash = '#/play'; applyHash(); });
+    if (navDev) navDev.addEventListener('click', function () { location.hash = '#/dev'; applyHash(); });
+    applyHash();
+  } catch (e) {}
+
+  // ---- PWA install ----
+  try {
+    var installBtn = $('installBtn'), deferred = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      if (installBtn) installBtn.hidden = false;
+      log('install available');
+    });
+    if (installBtn) installBtn.addEventListener('click', function () {
+      (async function () {
+        try {
+          if (!deferred) return;
+          deferred.prompt();
+          var r = await deferred.userChoice;
+          deferred = null;
+          installBtn.hidden = true;
+          log('install ' + (r && r.outcome));
+        } catch (e) { log('install err ' + (e && e.message || e)); }
+      })();
+    });
+    window.bbInstallState = function () { return deferred ? 'ready' : 'unavailable'; };
+  } catch (e) {}
+
+  devInfo();
+  // Live-drive/debug handle (page_eval uses BB.*).
+  window.BB = { pads: pads, get running() { return running; }, get rom() { return romBytes; }, get ex() { return ex; }, status: status, log: log };
 })();
