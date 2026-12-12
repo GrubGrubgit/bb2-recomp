@@ -47,7 +47,7 @@ Goal: freestanding wasm32 port via snesrecomp (lift/analyze/codegen only; no SDL
 - Never emit ${...}, backticks, or backslash escapes in page_eval js.
 - /tmp does not persist across execR; stage in project dir.
 - Device<->workspace transfers: workspace->device via upload_file + curl; device->me via base64-cut chunks. Byte-exact (wc -c).
-- Never git-push without user go-ahead. ROM gitignored, never committed; src/gen never edited.
+- Commit + push + sync is the job (constitution 2.5/5.3): land work device-side, push the remote, sync the release mirror byte-exact. Never leave any tree dirty. ROM gitignored, never committed; src/gen never edited.
 
 ## Options-menu unlock (2026-12-12, device probes; gen untouched, bb_debug.c += byte/bg readers)
 WRAM (7E bus = g_ram offsets; base-vs-base2 full-128KB diff = 0 volatile bytes, fully deterministic):
