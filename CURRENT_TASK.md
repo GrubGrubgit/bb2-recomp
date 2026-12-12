@@ -134,3 +134,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Goal: menu is part of the game and replaces its menu. No framebuffer overlay, no card on top.
 - Approach: drive the mapped game-menu internals (text buffer 1C82/1C86 plus shadow, cursor sprites 0x24/0x3E, BG1 map 0x4000 tiles 256+, 4 option bytes plus cursor 1CCB, wrap semantics, input lockout, freeze sim while open). Battle config section first (proven bytes), then the other user-listed enhancements as further sections.
 - OPEN: the other enhancement entries for this menu are still missing from the record (lost with the original list). No new sections get built until each entry is recorded here verbatim.
+
+## Correction 2026-12-12 (user verbatim): NO other sections. The new menu IS an expanded battle setup menu. Stock 4 options plus extra customization enhancements, integrated in-game replacing the game menu. Proceed: replace/expand the stock options flow in-game first (mapped bytes), then add the extra options as recorded.
