@@ -1,4 +1,4 @@
-# BB2 (Super Bomberman 2 USA) static-recomp WASM port â GREEN core (2026-12-12)
+# BB2 (Super Bomberman 2 USA) static-recomp WASM port Ã¢ÂÂ GREEN core (2026-12-12)
 
 Goal: freestanding wasm32 port via snesrecomp (lift/analyze/codegen only; no SDL/desktop). House JS shell ships it (WebGL canvas, WebAudio, input bus, multitap UI, player-supplied ROM). Battle-mode first; rollback online later. BM1 excluded by user; BM3-5 staged later. Base ROM only: Super Bomberman 2 (USA).
 
@@ -8,7 +8,7 @@ Goal: freestanding wasm32 port via snesrecomp (lift/analyze/codegen only; no SDL
 ## Build (device bb/wasm/)
 - build_wasm.sh: clang --target=wasm32-unknown-unknown -ffreestanding -nostdlib + wasm-ld --export-all --allow-undefined.
 - Slice: src/gen/*.c (bank00/40/80/c0_v2, dispatch/module/source_reads/unresolved_stubs), game_rtl, host_contract; runner common_cpu_infra, common_rtl, program_module/sources, rom_image_verify/identity, sha1/sha256/crc32, snapshot_guard, generic/beam_frame_driver(+state), content_variant, cpu_state, guarded_patch, execution_mode, mod_audio/hook/provider_compose/operand, host_mesh(+builder), framedump; snes/* (apu/cart/cpu/dma/dsp/dsp_clock/dsp1(+hle)/joypad/audio_shadow/dsp_shadow/msu1/color_lut/ppu/ppu_legacy/hd_jobs/snes/snes_other/spc/interp816/interp_bridge/cx4/sa1/sdd1/superfx/last_cycle/ws_shadow/metatile_background/tier2_capture); shared-cores atomic_file, native_writer, rmod_sha256; glue bb_wasm_api.c + bb_debug.c.
-- Excluded (NOT compiled): desktop/, launcher, lobby/netplay, lua, C++ mod runtime, diagnostics, render_workers, data_pack, etc. SLICE.txt is stale (lists variant_selector/audio_report/etc. that were removed) â build_wasm.sh is truth.
+- Excluded (NOT compiled): desktop/, launcher, lobby/netplay, lua, C++ mod runtime, diagnostics, render_workers, data_pack, etc. SLICE.txt is stale (lists variant_selector/audio_report/etc. that were removed) Ã¢ÂÂ build_wasm.sh is truth.
 - Current out/bb2.wasm ~684KB, 32 env imports (all stubbed in harness), exports include bb_boot/reset/set_pad/run_frame/video_ptr/audio_rate/audio_read/frame_no/log + bb_dbg_*.
 - Adapter bb_wasm_api.c (~22KB): 64MB first-fit arena, null-sink stdio, software libm, pthread/errno/time/unistd stubs (errno unique 1..11), vsnprintf, Die trap, 64-bit atoll/strtoll, RGBA framebuffer 256x224. Drive-by libc fixes: memset returns d, strncmp diff, strncpy pads, qsort full-width swap, %p base16, length modifiers. bb_heap_init removed (was stomping ROM staging block).
 - bb_debug.c: PPU/frame/NMI/WRAM probes + reg-write log forwarding recomp_write_internal_reg -> snes_writeReg (this fixed NMI enable: $4200 writes via AOT fast path now reach real snes_writeReg) + DSP/audio probes (dsp_avail/wr/rd, apu clock lo/hi, ports in/out, dsp vol/mute).
@@ -20,23 +20,23 @@ Goal: freestanding wasm32 port via snesrecomp (lift/analyze/codegen only; no SDL
 - bb_run_frame: RtlSetPadState seats 0..4, word=(p0&0xfff)|((p1&0xfff)<<12) (12-bit packing, NOT <<16), RtlRunFrame ignored (always false), GameDrawPpuFrame, raw 0x00RRGGBB -> RGBA convert.
 - Diagnostics: reset FA00, NMI FD84, CC:0170 wait loop, reg log shows 4200 81 (NMI+auto-joy). Title at f600: inidisp 0x0f, 54585 nonzero pixels, nmiEn=1. Screenshot f600 verified visually (title menu, colors correct, orientation right).
 
-## Audio â GREEN (methodology fix, not a bug)
+## Audio Ã¢ÂÂ GREEN (methodology fix, not a bug)
 - Early rare-read probes showed peak=0 because: DSP starts muted (vol=0x10000, mute bit), ring fills with 8192 mute-zero samples in ~15 frames, then production drops (by design, wr stalls when full) until consumer drains. Rare reads (every 200 frames) only ever saw the initial zero cushion.
 - Per-frame reads (800 @48kHz, like a real host): silence until f172, first sound f173 (peak 3997), continuous music after (peaks 2k-8k, avail ~1700-2250 steady, vol=0x6060 mute-clear). Title music starts ~2.8s. RtlRenderAudio path correct; priming (2136 natives) + servo behave.
 
-## Input â GREEN
+## Input Ã¢ÂÂ GREEN
 - Start = bit3 (word bit3, value 8). Attract vs Start(300-360) trajectories identical to f300, diverge at f360 (attract 47626949 vs start a0379dc5 black/transition), stay diverged (f420 af636ded vs a0379dc5, f480 78a8b864 vs 127e758f). Multitap port2 enabled; seats 0-4 via RtlSetPadState.
 
-## Battle mode â GREEN (full loop on device, Dec 12)
+## Battle mode Ã¢ÂÂ GREEN (full loop on device, Dec 12)
 - Menu path: title -Down-> BATTLE cursor -Start-> SINGLE/TAG select -Start-> char select (1-4 PLAYER MAN) -Start-> options (COM LEVEL 8, BATTLE 3, TIME 2:00, G-BOMBER ON) -Start-> stage select (8) -Start-> live match.
 - Live match: 4 bombers in corners, timer counts down from 2:00, seat0 drives white (all 4 dirs verified), A button (bit8) drops bomb, fuse -> explosion -> soft blocks destroyed -> item revealed (screenshots scratch/shots/q7A.jpg bomb placed, q10.jpg crater+item).
 - Probe scripts: scratch/relay/{menu_probe,sweep_probe,battle_probe,battle_probe2,3,4,5,bomb_probe,bomb_probe7,seat_probe,seat_probe9,down_probe,sweep_bits}.mjs; shots scratch/shots/{m312,m720,b600,b1100,c1400,c1700,c2000,e2600,g3000,g3400,g3600,btnB,btnA,btnY,q0B,q7A,q10,w2800,w3100,m2965,m3300,t2900,s2900,d2200}.jpg.
-- P3 save blob API undecided (snapshot_guard vs state_dump) â after first in-browser frame.
+- P3 save blob API undecided (snapshot_guard vs state_dump) Ã¢ÂÂ after first in-browser frame.
 - Browser shell BUILT + HEADLESS-BROWSER GREEN (device Chromium `headless_shell`/`chrome`, `--no-sandbox --disable-gpu`, served via `python3 -m http.server`, auto-boot test page): BOOT=0 (53ms), 700 frames, title music FIRSTSOUND=173, MAXPEAK=8448, VOL=6060, final HASH=c1ddf758 NONZERO=36265. Screenshot scratch/shots/bb_headless_shot.png shows world-map intro rendered in-page, STATUS:DONE. Test page kept at scratch/relay/www/test_boot.html (uses temp local ROM copy, deleted after; never ships). Shippable device www/ holds ONLY index.html + bb_shell.js + bb2.wasm.
 ## Still open
-- P3 save blob API undecided (snapshot_guard vs state_dump) â after first in-browser frame.
+- P3 save blob API undecided (snapshot_guard vs state_dump) Ã¢ÂÂ after first in-browser frame.
 - Longer battle soak (full 2:00 match to round end, COM opponents via menu toggle, Normal Game mode) + multitap seats 1-4 gamepad mapping in shell.
-- Device bb/CURRENT_TASK.md synced (green core + shell). Workspace main.pjs/index.html/src/ is the separate Super Metroid port (generator supmet) â DO NOT overwrite with BB2 shell. BB2 shell lives device-side bb/wasm/www/ (+ later GitHub/Perchance mirror).
+- Device bb/CURRENT_TASK.md synced (green core + shell). Workspace main.pjs/index.html/src/ is the separate Super Metroid port (generator supmet) Ã¢ÂÂ DO NOT overwrite with BB2 shell. BB2 shell lives device-side bb/wasm/www/ (+ later GitHub/Perchance mirror).
 
 ## Screenshots (workspace scratch/shots/, device bb/wasm/out/)
 - f600 title: scratch/shots/f600.jpg (verified: NORMAL/BATTLE/PASSWORD menu, colors correct).
@@ -90,3 +90,11 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - 57 opaque 4bpp 8x8 tiles from live VRAM options2.vram.bin + live CGRAM pal2/pal4 (labels COMLEVEL/BATTLE/TIME/G-BOMBER, digits 1-9, colon, double-zero, INF, ON/OFF, cursor 4 frames + inactive). 2x overlay, panel green matches tile bg, right-aligned values, animated cursor. abi=5.
 - Closed-loop unchanged: f120/300/600/900 identical (a0379dc5/e1313ac1/5a564a1d/57869bbd). Menu open/nav/wrap/close + post-close f900 equal. In-match preserved (f4700 ec585f81, close clean, f5600 8666e89f).
 - Commit b8f9b5a pushed master; device www/bb2.wasm 691197; workspace src/bb2.wasm synced byte-exact (sha256 63ab5d97).
+
+## Battle soak GREEN + HUD timer tiles + COM + shell polish + Normal boot (2026-12-12)
+- Soak (soak_full.mjs, TIME 2:00 cfg com7/bat4/time1/gb0, P1 loop + seats 1-4 zero): full-rate 9000f, round 1 2:00->0:00 + results + round 2 autostart (f4700 53a78559 1:45, f8300 0:50, f11900 1:37 R2, f13700 1:09). Screenshots prove countdown + rollover. No crash.
+- HUD timer (hud_hunt.mjs): BG1 r16c49 + BG3 r0c49 mirror tick 1/sec through white digit tiles 0x86-0x8F, tens rolls 10s. Timer WRAM still open (nothing clean in 0x0000-0x1FFF); screenshots are the proof.
+- COM (com_discover/com_explore.mjs): char-select Down picks row, Right toggles MAN->COM (red COM, shot proof). Zero-input match: P2 COM moved/bombed/cleared blocks (shots). GREEN.
+- Shell (69ef65a): stick axes 0.35 deadzone all seats, seat tags P1 kb/tch/[i] P2-5 [i]/-, hotplug rescan. DOM-verified incl 8 mapping cases. src/bb_shell.js synced (24429 B f4f4f0ca).
+- Normal Game (normal_probe.mjs): title NORMAL default -> Start -> story ice stage live, enemies patrol, timer counts (0:46->0:34 over 1000f), no crash over 4000f. Entry+play GREEN; full story playthrough out of scope (battle-mode first).
+- Probes committed 4d7ae2e and pushed. Remaining: timer WRAM address (deferred), longer Normal/battle soaks if desired.
