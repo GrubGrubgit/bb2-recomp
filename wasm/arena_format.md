@@ -11,3 +11,59 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Stage themes change tile art plus palette, not the encoding. All 8 stages decode with this layout.
 - Editor path: write tile bytes with bb_dbg_wram_set at match start (headless proof: cleared row renders as floor).
 - Open: 0x0a and 0x0c item mapping, 0x1B0C0 copy semantics, gimmick triggers (Item 5), spawn tables (Item 6).
+## Stage gimmicks (Item 5, probe-proven 2026-12-13, cages 14-56)
+
+### Warp tiles (stage 5)
+- RED pair TL (3,4) tile 0x46 <-> BR (9,12) tile 0x46 (pal 0x18): BIDIRECTIONAL.
+  Step on one, appear on the other. Proven 6+ forward + 3 reverse events on film
+  (vanish, no fire, timer continuous; death+respawn excluded by 10f dense film).
+- Exit immunity <30f: lingering on the exit tile re-triggers the warp back.
+  First move after exit must leave the tile in <30f.
+- Pockets are asymmetric: TL exit opens WEST along row 3; BR exit opens EAST only
+  (row-9 spur to col 13-14; N/S/W from BR all blocked or re-warp).
+- BLUE pair TR (3,12) tile 0x2a <-> BL (9,4) tile 0x2a (pal 0x18): same tile family,
+  symmetric cells. UNPROVEN (no step-on in 18 east-pocket runs). One observation of
+  COM standing on TR-blue without warping (weak negative; decorative or conditional).
+  Reach recipe (bb/wasm/gimmick_cage41-56.mjs): RED-enter, E-spur, bomb spur
+  (30f-hold 0x100 @ (9,14)), climb cleared col 14, bomb (5,13)-area west... Remaining:
+  place at (6,12) [COM body-blocks ~50%], clear (5,12) [virgin-soft, never P1-fired],
+  bomb (5,12) [tests (4,12)], step (3,12), identify exit. COM-denial is the blocker
+  (COM glues, body-blocks placements, counter-bombs with chains; multitap absent so
+  no COM control: cage39 + cage56 pad1-drive test).
+- East-pocket live blockers (post-settle): (4,14)/(4,13) hard; (9,13)/(3,13) 0x0c
+  fireproof-hard (ate power-1 west fire and stands); (5,12) virgin-soft-or-hard;
+  (7,14) open (COM stood there); row-3-east unreachable (warp cell sits in the path).
+
+### Solids
+- Stage-3 bands of 0x40 (+0x2c/0x2e sides): SOLID (3 closed-loop push runs, pen ~0).
+- Staging-0x02 cells are MIXED live (some open post-settle, some live-hard:
+  (5,12), (7,2)); tile id alone does not predict walkability - probe each cell.
+- OPEN: s7 ring (0x46/0x4a), s7 center 0x64 (animates)/0x6a, s6 center 0x4a,
+  s1 lattice 0x6c + row2/row9 dark holes (walk-up/push standard still to run).
+
+### Engine models (all probe-proven)
+- Settle: rounds start pink full-fill, thin to green sparse over ~150-250f
+  post-start. NEVER move before ~f200 post-start.
+- Render staging: round renderer snapshots staging lazily (~100-400f); any post-write
+  bb_dbg_wram_byte READ cancels the pending refresh (dirty-flag). Protocol:
+  dump-then-clear, VIDEO-ONLY after (verify by screenshot, never re-read).
+- Collision is ROM-side, never staging-live: staging edits are RENDER-ONLY
+  (Item 4 caveat). Custom collision needs ROM patch or shell-level trigger-warps.
+- Buttons: P1 bomb = 0x100 (30f holds; 5f taps marginal-miss). 0x08 AND 0x400 both
+  pause (START); S NEVER in-round. 0x01/02/04/200/1000/2000/8000 duds (or missed
+  taps). Bomb needs on-cell alignment + full stop (velocity-gating).
+  P1 blast power 1 (COM bombs observed power ~4: asymmetry unexplained).
+- Menu/testbed: 1P+1COM (3P/4P OFF via [D,D,R,R,D,R,R,S]; pad1=0; solo refused).
+  COM = P2-seat fallback (multitap absent; pad1 ignored: cage39, cage56). COM chases
+  P1 globally, dodges fire, double-bombs with chains; passive ~400f, lethal ~1000f.
+- Rounds reset staging from ROM (fresh pink); BATTLE 3 race; scoreboard+fade.
+- Shell-level gimmicks (no ROM work): poll P1 cell via white-centroid vision
+  (wram 0x2320/0x2324 are NOT xy), apply warp table in JS once wram XY is found
+  (XY address open; Item 5 implementation TBD).
+
+### Methods
+- COM-tolerance <900f paths; film 10-25f; bright-log (idle ~100-200, blast
+  400-2500, dead ~0-50, scoreboard ~2500). Keep frame counters exact (cage40 lost 25f).
+- Vision: white-centroid lock falls back to arena-mean on bright stages; shots rule.
+- Open: s7/s6/s1 singles, BLUE exit ID, G-BOMBER sprite ID, draw-state PAUSE text,
+  COM bomb power/capacity, item drops (0 seen in 4 soft-clears: Item 6 seed).

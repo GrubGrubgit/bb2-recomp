@@ -318,3 +318,33 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 # 2026-12-13 continue (verbatim, recorded before acting)
 - "Ok so continue then"
 - Next: regression smoke on f55f789+1ccd59d, then Item 5 pending spec.
+
+# 2026-12-13 item5 (verbatim, recorded before acting)
+- "What do you mean. You are the one with the code."
+- Interpretation: derive the Item 5 custom-gimmick spec from the ROM + port sources myself, implement, verify, commit+push.
+## Item 5 breakthrough 2026-12-13 (cage2..cage6)
+- Staging model (all verified): 0x1A0C0 = menu staging grid. Entry rebuilds it from ROM
+  (pre-entry writes wiped). Pre-start staging writes (clear/cage) stick in bytes.
+  Round render snapshots staging at round start (clears visible). Collision is NOT
+  staging-live (cage4-B: bytes 20/20 verified, P1 blocked). Working model: collision
+  snapshots staging at intro end (~f5000); COM cage only bites after that.
+  Consequence: v1 cage self-erased (clear-after-cage); v1 s7-64 drift = free COMs.
+- Item 4 editor is RENDER-ONLY as built (collision ignores staging post-entry... 
+  unless intro-end snapshot includes clears - cage7 tests exactly this). If cage7 P1
+  roams cleared floor post-intro-end, Item4 fixed by applying writes pre-start in
+  shell each round. Doc update pending cage7.
+- Stock collision: s7 spawn boxed (E=0a item, S=2a wall); s6 E=0a; s1 E=0a; s5 col-1
+  open (T1 proved: D60 -> row~4, timer ticking). s3 spawns CENTER pocket (not corners).
+- s5 warp pair suspected: RED (3,4)<->(9,12), BLUE (3,12)<->(9,4) symmetric. cage7 boots
+  A/B test RED/BLUE forward with intro-end timing + COM cage. Boot C validates cage.
+- ROM hunt: no plain tile runs in ROM (compressed stage data). ROM-patch deferred.
+- Tracking: 0x2320/0x2324 static (not XY). Vision white-centroid ok for warp-scale only.
+- Cage7 running (pid 32610, log ~/cage7.log): A RED, B BLUE, C cage-validate s7.
+
+## Item 5 gimmicks (2026-12-13, cages 14-56; full record: bb/wasm/gimmick_cage*.mjs scripts + arena_format.md)
+- RED warp TL(3,4)<->BR(9,12) PROVEN bidirectional (film x9+, immunity <30f, asymmetric pockets).
+- BLUE TR(3,12)<->BL(9,4) UNPROVEN (COM-stand-no-warp x1; unreachable: hard-02s + COM-denial).
+- East-pocket live map + engine models (settle/dirty-flag/ROM-collision/pause/buttons/COM-fallback/power-1):
+  see wasm/arena_format.md "Stage gimmicks" section (probe-proven).
+- Open: s7/s6/s1 singles, BLUE exit, shell trigger-warps (needs wram XY), item drops (Item 6).
+- Lab: bb/wasm/gimmick_cage*.mjs (41-56 = BLUE campaign), shots in session homes (not committed).
