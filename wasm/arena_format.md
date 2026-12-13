@@ -67,3 +67,11 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Vision: white-centroid lock falls back to arena-mean on bright stages; shots rule.
 - Open: s7/s6/s1 singles, BLUE exit ID, G-BOMBER sprite ID, draw-state PAUSE text,
   COM bomb power/capacity, item drops (0 seen in 4 soft-clears: Item 6 seed).
+
+## Powerups / item drops (Item 6, probe status 2026-12-13, cages 57-61)
+- 10+ soft-block clears (staging-0x02: (8,14)?, (5,13), (6,13), (6,12); spawn pocket floor): ZERO item drops (0/10+). Either drop rate is low (<~25%) or drops are gated.
+- Staging-0x0a: row-1 cells are LIVE-HARD (entry to (1,3) fails: E20/E60 slide south instead of entering; consistent 2 runs). Never fired (no adjacent standable cell: pocket surrounded by 04/08 hards + border + warp). Untestable with power-1 from spawn.
+- Staging-0x0c: (9,13) FIREPROOF (ate power-1 west arm, stands; blocks W-from-spur). (3,13) untested.
+- Staging-0x08 is MIXED: (8,14) blastable-soft (pre-bomb N25 blocked, post-b1 walked => cleared by blast); (4,14) hard (fire-stops, blocks); (10,14) standable-hard (S-escape safe x2 + stood post-blast => fireproof-standable). Tile id alone predicts nothing (same for 0x02).
+- Hypothesis (unproven): drops come only from 0x0a/0x0c cells, which resist power-1 (need power-ups first - circular - or chained blasts). Battle-mode items otherwise unobserved.
+- Item-4 doc revision: 0x02/0x08 both mixed soft/hard live; 0x04 pillar-hard; 0x0a row-hard; 0x0c fireproof-hard. Render art does not distinguish live state; probe each cell.
