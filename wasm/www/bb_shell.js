@@ -13,7 +13,6 @@
   var romInput = $('romInput');
   var bootBtn = $('bootBtn');
   var audioBtn = $('audioBtn');
-  var menuBtn = $('menuBtn');
   var romBytes = null;
   var ex = null, mem8 = null, mem32 = null;
   var running = false;
@@ -282,25 +281,6 @@
     } catch (e) { padsEl.textContent = 'gamepad API unavailable'; }
   }
 
-  // EX SETUP menu hook (bb_menu.c): the button calls the toggle export
-  // directly. Keyboard Shift+Enter needs no listener here — keyMap already
-  // turns it into the Select+Start chord (0x04|0x08), which bb_menu_tick
-  // edge-detects natively (a separate keydown toggle would double-toggle).
-  // Touch SEL+STA sets the same two bits, so the chord works there too.
-  if (menuBtn) menuBtn.addEventListener('click', function () {
-    try {
-      if (ex && ex.bb_menu_toggle) {
-        ex.bb_menu_toggle();
-        var open = ex.bb_menu_is_open ? ex.bb_menu_is_open() : -1;
-        status(open === 1 ? 'EX SETUP open — arrows change, Start closes.' :
-               open === 0 ? 'Running.' : 'Menu toggled.');
-        log('menu toggle -> open=' + open);
-        devInfo();
-      } else {
-        status('Menu not available in this build.');
-      }
-    } catch (e) { status('Menu toggle failed: ' + e); }
-  });
 
   bootBtn.addEventListener('click', async function () {
     if (!romBytes) return;
@@ -348,7 +328,6 @@
     if (rc !== 0) { status('bb_boot failed rc=' + rc); return; }
     status('Running — title music should start ~3s in. Press Enter (Start).');
     audioBtn.disabled = false;
-    if (menuBtn && ex && ex.bb_menu_toggle) menuBtn.disabled = false;
     try {
       if (ex.bb_menu_abi) log('menu abi=' + ex.bb_menu_abi());
       if (ex.bb_menu_dbg_mask !== undefined) log('menu dbg ready');

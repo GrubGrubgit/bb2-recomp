@@ -307,9 +307,9 @@ int bb_run_frame(void) {
      with return false after a fully simulated frame). It is not a
      failure signal, so bb_run_frame must not gate on it. */
   RtlRunFrame(word);
+  bb_menu_postsim();
   GameDrawPpuFrame();
   bb_convert_pixels();
-  bb_menu_draw(bb_fb_rgba, 256, 224);
   bb_frame++;
   return bb_frame;
 }

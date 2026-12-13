@@ -1,8 +1,6 @@
 import fs from 'node:fs';
-import path from 'node:path';
 var wasmPath = process.argv[2];
 var romPath = process.argv[3];
-var outDir = process.argv[4] || '.';
 var wasmBuf = fs.readFileSync(wasmPath);
 var romBuf = fs.readFileSync(romPath);
 var sigToType = {0:0,1:1,3:3,4:4,6:6,7:7,10:10,13:13,14:14,17:17,19:19,20:20,21:21,22:22};
@@ -20,8 +18,11 @@ console.log('boot rc='+ex.bb_boot(rp,romBuf.length));
 var S=0x08,D=0x20,R=0x80;
 var sched=[[380,395,S],[650,662,D],[750,765,S],[1150,1165,S],[1500,1515,S],[1750,1765,S]];
 function padFor(fr){for(var k=0;k<sched.length;k++){var s=sched[k];if(fr>=s[0]&&fr<s[1])return s[2];}return 0;}
-var cells=[[18,3],[22,3],[26,3],[18,23],[22,23],[26,23]];
-for(var fr=1;fr<=2000;fr++){ex.bb_set_pad(0,padFor(fr));ex.bb_run_frame();if(fr>=1900){for(var k=0;k<4;k++){var wi=0x4000/2+cells[k][0]*32+cells[k][1];ex.bb_dbg_vram_set(wi,0x07c1);}}}
-var p=ex.bb_video_ptr();
-fs.writeFileSync(path.join(outDir,'fb_dot2.bin'),Buffer.from(mem().subarray(p,p+256*224*4)));
-console.log('DONE dot');
+for(var fr=1;fr<=2000;fr++){ex.bb_set_pad(0,padFor(fr));ex.bb_run_frame();}
+console.log('takeover='+ex.bb_menu_takeover()+' gly='+ex.bb_menu_glyphs());
+for(var g=0;g<14;g++){var gi=[0,2,11,27,28,29,30,31,32,33,34,35,41,42][g];console.log('gi'+gi+' tile='+ex.bb_menu_gtile(gi));}
+for(var s=64;s<68;s++){var w0=ex.bb_dbg_oam_word(s*2)>>>0;var w1=ex.bb_dbg_oam_word(s*2+1)>>>0;console.log('oam'+s+' x='+ (w0&0xff) +' y='+((w0>>8)&0xff)+' tile='+(w1&0xff)+' attr='+((w1>>8)&0xff));}
+var cg='';for(var c=240;c<256;c++){cg+=ex.bb_dbg_cgram_word(c).toString(16)+',';}
+console.log('cgram240='+cg);
+console.log('obsel='+ex.bb_dbg_obsel());
+console.log('DONE oread');
