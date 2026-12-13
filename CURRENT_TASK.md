@@ -314,3 +314,7 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Scope: wire transports added by patch #1 (receive parse, transport-aware
   connect+send, RTC buttons, lobby auto-seats 2P, shell send %30->%2 for the
   documented 30Hz intent). Rollback core untouched.
+
+# 2026-12-13 continue (verbatim, recorded before acting)
+- "Ok so continue then"
+- Next: regression smoke on f55f789+1ccd59d, then Item 5 pending spec.
