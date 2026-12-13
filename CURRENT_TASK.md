@@ -283,4 +283,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Commits 504e4da plus priors pending: no credentials on device. Next session with auth: git push origin master.
 ## Item 4 format lead 2026-12-13 (grid structure, editor still open)
 - Varying runs in 0x19000-0x1b400: 162 runs. Full 34-byte rows at 0x1a0c0, 0x1a200, 0x1a280, 0x1a3c0, 0x1b0c0, 0x1b3c0. Other rows show short runs (3-15 bytes) at 0x80-spaced positions, consistent with arena rows where only some cells differ per stage. 34 bytes reads as 17 cells times 2 bytes tile plus attr.
-- Landed probe wasm/stage_grid.mjs. Next: confirm row count and pitch plus cell encoding against screenshots, write format doc, then editor path. Items 5-7 (gimmicks, powerups, graphics) still queued behind it.
+- Landed probe wasm/stage_grid.mjs. Next: confirm row count and pitch plus cell encoding against screenshots, write format doc, then editor path. Items 5-7 (gimmicks, powerups, graphics) still queued behind it.## Push blocked 2026-12-13
+- Commits plus priors pending: no credentials on device. Next session with auth: git push origin master.
