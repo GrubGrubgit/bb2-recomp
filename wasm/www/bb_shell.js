@@ -325,6 +325,7 @@
     mem8.set(romBytes, romPtr);
     var rc = ex.bb_boot(romPtr, romBytes.length);
     log('bb_boot rc=' + rc);
+    try { if (window.BBNet) BBNet.init(ex); } catch (e) {}
     if (rc !== 0) { status('bb_boot failed rc=' + rc); return; }
     status('Running — title music should start ~3s in. Press Enter (Start).');
     audioBtn.disabled = false;
@@ -347,8 +348,17 @@
         var gpPads = readGamepads();
         pads[0] = (readKeyboardP1() | touchMask | (gpPads[0] || 0)) & 0xfff;
         for (var s = 1; s < 5; s++) pads[s] = gpPads[s] || 0;
-        for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]);
-        ex.bb_run_frame();
+        if (window.BBNet && BBNet.active && BBNet.ex) {
+          try {
+            var lp = pads[BBNet.mySeat] || 0;
+            if (BBNet.mode === 'loopback') {
+              // loopback: drive all seats locally; remote seats use scripted pattern
+              var all = pads.slice();
+              BBNet.step(0, all);
+            } else { BBNet.step(lp); }
+            if (BBNet.frame % 30 === 0) { try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {} }
+          } catch (e) { for (var q2 = 0; q2 < 5; q2++) ex.bb_set_pad(q2, pads[q2]); ex.bb_run_frame(); }
+        } else { for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]); ex.bb_run_frame(); }
         refreshMem();
         acc -= 1000 / 60;
         steps++;

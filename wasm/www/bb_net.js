@@ -1,0 +1,316 @@
+/* BBNet: rollback driver + lobby client for Super Bomberman 2 WASM port.
+ * Phase B: rollback core with loopback proof + WS_LOBBY lobby UI skeleton.
+ * Phase C wires the seated signal relay for live input exchange.
+ * No engine changes; uses thin wasm exports bb_net_* + bb_net_need.
+ * Game: superbomberman2-usa. Seats map 1:1 to multitap seats 0..3; empties stay COM.
+ */
+(function () {
+  'use strict';
+
+  var GAME_NAME = 'superbomberman2-usa';
+  var INPUT_DELAY = 3;
+  var RING_DEFAULT = 30;
+  var MAX_SEATS = 4;
+
+  function log(m) {
+    try { console.log('[bbnet] ' + m); } catch (e) {}
+    try {
+      var el = document.getElementById('netLog');
+      if (el) { el.value += (el.value ? String.fromCharCode(10) : '') + m; el.scrollTop = el.scrollHeight; }
+    } catch (e2) {}
+  }
+
+  function status(s) {
+    try {
+      var el = document.getElementById('netStatus');
+      if (el) el.textContent = s;
+    } catch (e) {}
+  }
+
+  var Net = {
+    ex: null,
+    mem: null,
+    active: false,
+    mode: 'idle', // idle | loopback | lobby
+    frame: 0,
+    mySeat: 0,
+    seats: [0, 0, 0, 0], // seat -> 0 local, 1 remote, 2 COM
+    need: 0,
+    cap: 0,
+    slots: [],
+    snaps: [],
+    inputs: {}, // frame -> [p0,p1,p2,p3,p4]
+    remoteQueue: {}, // frame -> pads array (true inputs arriving late)
+    lastRemote: [0, 0, 0, 0, 0],
+    resims: 0,
+    mispredicts: 0,
+    delay: INPUT_DELAY,
+    ws: null,
+    playerId: null,
+    lobbyId: null,
+    displayName: 'P1',
+    serverUrl: 'ws://netplay.retcomm.net:8765',
+    onLobbyList: null
+  };
+
+  function refreshMem() {
+    try { Net.mem = new Uint8Array(Net.ex.memory.buffer); } catch (e) {}
+  }
+
+  Net.init = function (ex) {
+    Net.ex = ex;
+    refreshMem();
+    var need = 0;
+    try { need = ex.bb_net_need(); } catch (e) { need = 0; }
+    if (!need) {
+      try { need = ex.bb_net_bound() + 65536; } catch (e2) {}
+    }
+    Net.need = need;
+    Net.cap = need;
+    Net.slots = [];
+    Net.snaps = [];
+    for (var i = 0; i < RING_DEFAULT; i++) {
+      try { Net.slots.push(ex.malloc(Net.cap)); } catch (e) { break; }
+    }
+    refreshMem();
+    log('net init: need=' + need + ' slots=' + Net.slots.length);
+    return need;
+  };
+
+  Net.startMatch = function (opts) {
+    opts = opts || {};
+    Net.mode = opts.mode || 'loopback';
+    Net.mySeat = opts.mySeat || 0;
+    Net.frame = opts.fromFrame || 0;
+    Net.inputs = {};
+    Net.remoteQueue = {};
+    Net.snaps = [];
+    Net.lastRemote = [0, 0, 0, 0, 0];
+    Net.resims = 0;
+    Net.mispredicts = 0;
+    var seats = opts.seats || [0, 2, 2, 2];
+    Net.seats = seats.slice(0, 4);
+    Net.active = true;
+    status('net match active (' + Net.mode + ') seat ' + Net.mySeat);
+    log('match start mode=' + Net.mode + ' mySeat=' + Net.mySeat + ' seats=' + Net.seats.join(','));
+  };
+
+  Net.stopMatch = function () {
+    Net.active = false;
+    Net.mode = 'idle';
+    status('net idle');
+    log('match stopped');
+  };
+
+  // Predict remote inputs by repeat-last. True inputs arrive via remoteQueue.
+  function predictedPads(fr) {
+    var out = [0, 0, 0, 0, 0];
+    for (var s = 0; s < 4; s++) {
+      if (s === Net.mySeat) continue;
+      if (Net.seats[s] === 2) { out[s] = 0; continue; } // COM: engine drives via menu bytes
+      var q = Net.remoteQueue[fr];
+      if (q && q[s] !== undefined) out[s] = q[s];
+      else out[s] = Net.lastRemote[s] || 0;
+    }
+    return out;
+  }
+
+  // One rollback tick. localPad is this client's pad word for mySeat.
+  // Returns { resim: bool }.
+  Net.step = function (localPad, allLocal) {
+    var ex = Net.ex;
+    if (!ex || !Net.active) return null;
+    var fr = Net.frame + 1;
+    var idx = fr % Net.slots.length;
+    var n = 0;
+    try { n = ex.bb_net_save(Net.slots[idx], Net.cap); } catch (e) { n = 0; }
+    if (!n) { log('save failed fr=' + fr); return null; }
+    var pads = [0, 0, 0, 0, 0];
+    if (allLocal) {
+      for (var s = 0; s < 5; s++) pads[s] = allLocal[s] || 0;
+    } else {
+      pads[Net.mySeat] = localPad || 0;
+      var pred = predictedPads(fr);
+      for (var t = 0; t < 4; t++) { if (t !== Net.mySeat) pads[t] = pred[t]; }
+      pads[4] = 0;
+    }
+    Net.inputs[fr] = pads.slice();
+    Net.snaps[idx] = { fr: fr, n: n, pads: pads.slice() };
+    for (var q = 0; q < 5; q++) { try { ex.bb_set_pad(q, pads[q]); } catch (e) {} }
+    try { ex.bb_run_frame(); } catch (e) {}
+    refreshMem();
+    Net.frame = fr;
+    // Loopback: true remote input is the local seq delayed; detect mispredicts.
+    var out = { resim: false, frame: fr };
+    if (Net.mode === 'loopback' && Net.onLoopbackCheck) {
+      try { Net.onLoopbackCheck(fr, pads); } catch (e) {}
+    }
+    return out;
+  };
+
+  // Called when true remote pads for frame fr arrive (transport).
+  Net.onRemoteInputs = function (fr, pads) {
+    if (!Net.active) return;
+    Net.remoteQueue[fr] = pads.slice ? pads.slice() : pads;
+    for (var s = 0; s < 4; s++) {
+      if (s !== Net.mySeat && Net.seats[s] !== 2) Net.lastRemote[s] = pads[s] || 0;
+    }
+    var slot = Net.snaps[fr % Net.slots.length];
+    if (!slot || slot.fr !== fr) return; // too old, outside ring
+    var used = slot.pads;
+    var needResim = false;
+    for (var t = 0; t < 4; t++) {
+      if (t === Net.mySeat || Net.seats[t] === 2) continue;
+      if ((used[t] || 0) !== (pads[t] || 0)) { needResim = true; break; }
+    }
+    if (!needResim) return;
+    Net.mispredicts++;
+    // Reload and re-simulate fr..current with corrected inputs.
+    try { Net.ex.bb_net_load(Net.slots[fr % Net.slots.length], slot.n); } catch (e) { return; }
+    for (var rf = fr; rf <= Net.frame; rf++) {
+      var cur = Net.inputs[rf];
+      if (rf === fr) {
+        for (var u = 0; u < 4; u++) {
+          if (u === Net.mySeat || Net.seats[u] === 2) continue;
+          cur[u] = pads[u] || 0;
+        }
+      } else {
+        var q = Net.remoteQueue[rf];
+        for (var v = 0; v < 4; v++) {
+          if (v === Net.mySeat || Net.seats[v] === 2) continue;
+          if (q && q[v] !== undefined) cur[v] = q[v];
+        }
+      }
+      Net.inputs[rf] = cur;
+      var ridx = rf % Net.slots.length;
+      var nn = 0;
+      try {
+        for (var w = 0; w < 5; w++) Net.ex.bb_set_pad(w, cur[w] || 0);
+        // Re-save pre-frame snapshot for this re-simulated frame.
+        nn = Net.ex.bb_net_save(Net.slots[ridx], Net.cap);
+        Net.ex.bb_run_frame();
+      } catch (e) { break; }
+      Net.snaps[ridx] = { fr: rf, n: nn, pads: cur.slice() };
+    }
+    refreshMem();
+    Net.resims++;
+  };
+
+  Net.hashVerify = function () {
+    try {
+      var n = Net.ex.bb_net_verify(Net.slots[Net.frame % Net.slots.length], Net.cap);
+      var h = Net.ex.bb_net_hashed(n);
+      return { n: n, hashed: h };
+    } catch (e) { return null; }
+  };
+
+  /* ---- Lobby client (WS_LOBBY JSON protocol) ---- */
+
+  Net.connect = function (url, name) {
+    if (url) Net.serverUrl = url;
+    if (name) Net.displayName = name;
+    return new Promise(function (resolve, reject) {
+      var ws;
+      try { ws = new WebSocket(Net.serverUrl); } catch (e) { reject(e); return; }
+      Net.ws = ws;
+      status('connecting ' + Net.serverUrl + ' ...');
+      ws.onopen = function () {
+        log('lobby connected');
+        try { ws.send(JSON.stringify({ op: 'hello', display_name: Net.displayName, game_name: GAME_NAME })); } catch (e) {}
+      };
+      ws.onmessage = function (ev) {
+        var msg = null;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        Net.onServer(msg, resolve);
+      };
+      ws.onerror = function () { status('lobby error'); };
+      ws.onclose = function () { status('lobby closed'); log('lobby closed'); Net.ws = null; };
+      setTimeout(function () { if (!Net.playerId) { try { resolve(false); } catch (e) {} } }, 6000);
+    });
+  };
+
+  Net.onServer = function (msg, resolve) {
+    if (!msg || !msg.op) return;
+    if (msg.op === 'welcome') {
+      Net.playerId = msg.player_id || null;
+      log('welcome id=' + Net.playerId);
+      try { if (resolve) resolve(true); } catch (e) {}
+    } else if (msg.op === 'hello_ok') {
+      log('hello ok as ' + msg.display_name);
+    } else if (msg.op === 'lobby_list') {
+      try { if (Net.onLobbyList) Net.onLobbyList(msg); } catch (e) {}
+    } else if (msg.op === 'lobby_update') {
+      try { if (Net.onLobbyList) Net.onLobbyList(msg); } catch (e) {}
+      if (msg.lobby_id) log('lobby update ' + msg.lobby_id);
+    } else if (msg.op === 'create_ok' || msg.op === 'join_ok') {
+      Net.lobbyId = msg.lobby_id || (msg.lobby && msg.lobby.lobby_id) || Net.lobbyId;
+      log(msg.op + ' lobby=' + Net.lobbyId);
+    } else if (msg.op === 'signal' || msg.op === 'relay') {
+      // Phase C: seated input relay arrives here. Type values outside ICE 130-136.
+      try { Net.onSignal(msg); } catch (e) {}
+    } else if (msg.op === 'error') {
+      log('server error: ' + (msg.reason || msg.message || '?'));
+    }
+  };
+
+  Net.send = function (obj) {
+    if (!Net.ws || Net.ws.readyState !== 1) { log('not connected'); return false; }
+    try { Net.ws.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+  };
+
+  Net.list = function () { return Net.send({ op: 'list', game_name: GAME_NAME }); };
+  Net.createLobby = function (name, maxSlots) {
+    return Net.send({ op: 'create', name: name || 'bb2-match', game_name: GAME_NAME, max_slots: maxSlots || 4 });
+  };
+  Net.joinLobby = function (id) { return Net.send({ op: 'join', lobby_id: id }); };
+  Net.setSeat = function (seat) { return Net.send({ op: 'seat', lobby_id: Net.lobbyId, seat: seat }); };
+  Net.launch = function () { return Net.send({ op: 'launch', lobby_id: Net.lobbyId }); };
+
+  // Phase C hook: incoming relayed inputs.
+  Net.onSignal = function (msg) {
+    log('signal type=' + msg.type);
+  };
+
+  // Phase C: broadcast local input at 30 Hz inside the 60/s bucket.
+  Net.sendInput = function (frame, pad) {
+    if (!Net.ws || Net.ws.readyState !== 1) return false;
+    var text = 'in:' + frame + ':' + (pad || 0);
+    if (text.length >= 4096) return false;
+    try { Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 200, text: text })); return true; } catch (e) { return false; }
+  };
+
+  window.BBNet = Net;
+})();
+
+// Phase B UI wiring (appended by patch).
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function bind() {
+    var start = $('netStartBtn'); if (!start || start.dataset.bound) return;
+    start.dataset.bound = '1';
+    start.addEventListener('click', function () {
+      try {
+        var mode = ($('netMode') || {}).value || 'loopback';
+        var seat = parseInt((($('netSeat') || {}).value || '0'), 10) || 0;
+        BBNet.startMatch({ mode: mode, mySeat: seat, seats: [0, 2, 2, 2] });
+      } catch (e) {}
+    });
+    $('netStopBtn').addEventListener('click', function () { try { BBNet.stopMatch(); } catch (e) {} });
+    $('netConnBtn').addEventListener('click', function () {
+      try { BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value); } catch (e) {}
+    });
+    $('netListBtn').addEventListener('click', function () { try { BBNet.list(); } catch (e) {} });
+    $('netCreateBtn').addEventListener('click', function () { try { BBNet.createLobby('bb2-match', 4); } catch (e) {} });
+    $('netJoinBtn').addEventListener('click', function () { try { BBNet.joinLobby(($('netLobby') || {}).value); } catch (e) {} });
+    $('netLaunchBtn').addEventListener('click', function () { try { BBNet.launch(); } catch (e) {} });
+    BBNet.onLobbyList = function (msg) {
+      try {
+        var el = $('netLobbies');
+        var lobs = (msg.lobbies || []).map(function (l) { return (l.name || l.lobby_id || '?') + '(' + (l.player_count || 0) + '/' + (l.max_slots || 4) + ')'; });
+        if (el) el.textContent = lobs.join(' | ') || 'none';
+      } catch (e) {}
+    };
+  }
+  if (document.readyState !== 'loading') bind();
+  else document.addEventListener('DOMContentLoaded', bind);
+})();
