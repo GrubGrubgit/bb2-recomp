@@ -279,4 +279,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 ## Item 4 interim 2026-12-13 (stage layout region found, per-stage captures differ)
 - Gate met at capture level: all 8 stages produce distinct match fb hashes (0:53a78559 1:c9cc4608 2:e92607db 3:11827528 4:e49a80d3 5:0ebfce94 6:7412c0ef 7:6dd16a0a). BG1 static blank, BG2 base static but playfield differences ride elsewhere, BG3 present except stages 4 and 5 blank.
 - Full-WRAM per-stage dumps at match start (f4700 via proven menu path plus 1ccd override): pairwise diffs 1000-2800 bytes. Varying-run analysis finds tile-row runs at 0x1a0c0 plus 0x1a200 plus 0x1a280 and on, len 34, alternating tile and attr bytes, distinct across all 8 stages. That region is the arena layout source.
-- Landed probes wasm/stage_sweep.mjs plus stage_wram.mjs plus stage_diff.mjs and per-stage JSON captures. Next: grid dimensions plus format doc, then editor path.
+- Landed probes wasm/stage_sweep.mjs plus stage_wram.mjs plus stage_diff.mjs and per-stage JSON captures. Next: grid dimensions plus format doc, then editor path.## Push blocked 2026-12-13
+- Commits 504e4da plus priors pending: no credentials on device. Next session with auth: git push origin master.
