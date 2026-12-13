@@ -291,3 +291,9 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Lobby UI gains a Relay field (persisted, preloaded). Preview green with no template errors; fallback proven in-page (ws attempt, automatic wss retry, clean false). Two-client live round-trip still waits on a real relay URL.
 - Cordova note landed at wasm/cordova_ws_relay.md: usesCleartextTraffic flag or scoped network-security-config for direct ws, no flag needed with the wss relay. No BB2 Cordova tree exists yet; this stages the requirement.## Push blocked 2026-12-13
 - Commits plus priors pending: no credentials on device. Next session with auth: git push origin master.
+## User 2026-12-13 (verbatim): Ok sounds good to me
+- Approved: continue with Item 4 screenshots plus format doc now; relay URL and Item 4-7 scope redirect remain user options.## Item 4 DONE 2026-12-13 (format doc plus WRAM editor path plus in-page editor)
+- Format doc landed at wasm/arena_format.md: 13x17 grid at 0x1A0C0, pitch 0x40, tile plus palette bytes; tile ids 22 border, 20 floor, 02 soft, 04 and 08 hard pair, 0a and 0c specials; palettes 18 gray, 1c ice and forest, 5c right edge; mirror copy at 0x1B0C0 open.
+- Editor path proven headless (stage_edit.mjs): cleared row 6 cells 3-13 to floor at match start, screenshot shows cleared floor with only untouched hard blocks left.
+- In-page arena editor in Dev view: dump-current fills 13 lines of hex tiles from live WRAM, apply writes tile bytes back (palette kept). Preview green, no template errors.
+- Open follow-ups: 0x0a and 0x0c item mapping, 0x1B0C0 copy semantics, Items 5-7.

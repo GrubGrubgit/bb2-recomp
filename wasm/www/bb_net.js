@@ -321,6 +321,47 @@
   function bind() {
     var start = $('netStartBtn'); if (!start || start.dataset.bound) return;
     start.dataset.bound = '1';
+    // Arena editor: 13x17 tile grid at 0x1A0C0, pitch 0x40, tile at even offsets.
+    (function () {
+      var dump = $('arenaDumpBtn'), apply = $('arenaApplyBtn'), box = $('arenaBox'), info = $('arenaInfo');
+      if (!dump || !apply || !box || dump.dataset.bound) return;
+      dump.dataset.bound = '1';
+      function ex() { return (window.BBNet && BBNet.ex) ? BBNet.ex : null; }
+      dump.addEventListener('click', function () {
+        try {
+          var e = ex(); if (!e) { if (info) info.textContent = 'boot first'; return; }
+          var lines = [];
+          for (var r = 0; r < 13; r++) {
+            var cells = [];
+            for (var c = 0; c < 17; c++) {
+              var v = e.bb_dbg_wram_byte(0x1a0c0 + r * 0x40 + c * 2) & 0xff;
+              cells.push(('0' + v.toString(16)).slice(-2));
+            }
+            lines.push(cells.join(' '));
+          }
+          box.value = lines.join('\n');
+          if (info) info.textContent = 'dumped 13x17';
+        } catch (err) { if (info) info.textContent = 'dump failed'; }
+      });
+      apply.addEventListener('click', function () {
+        try {
+          var e2 = ex(); if (!e2) { if (info) info.textContent = 'boot first'; return; }
+          var rows = box.value.split('\n');
+          var n = 0;
+          for (var r2 = 0; r2 < 13; r2++) {
+            var toks = (rows[r2] || '').trim().split(/\s+/);
+            for (var c2 = 0; c2 < 17; c2++) {
+              var t = parseInt(toks[c2] || '20', 16);
+              if (isNaN(t)) continue;
+              e2.bb_dbg_wram_set(0x1a0c0 + r2 * 0x40 + c2 * 2, t & 0xff);
+              n++;
+            }
+          }
+          if (info) info.textContent = 'wrote ' + n + ' tiles';
+        } catch (err2) { if (info) info.textContent = 'apply failed'; }
+      });
+    })();
+
     try { var _r = localStorage.getItem('bbRelay'); if (_r && $('netRelay')) $('netRelay').value = _r; } catch (e) {}
     start.addEventListener('click', function () {
       try {
