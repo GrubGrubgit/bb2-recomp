@@ -281,3 +281,6 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Full-WRAM per-stage dumps at match start (f4700 via proven menu path plus 1ccd override): pairwise diffs 1000-2800 bytes. Varying-run analysis finds tile-row runs at 0x1a0c0 plus 0x1a200 plus 0x1a280 and on, len 34, alternating tile and attr bytes, distinct across all 8 stages. That region is the arena layout source.
 - Landed probes wasm/stage_sweep.mjs plus stage_wram.mjs plus stage_diff.mjs and per-stage JSON captures. Next: grid dimensions plus format doc, then editor path.## Push blocked 2026-12-13
 - Commits 504e4da plus priors pending: no credentials on device. Next session with auth: git push origin master.
+## Item 4 format lead 2026-12-13 (grid structure, editor still open)
+- Varying runs in 0x19000-0x1b400: 162 runs. Full 34-byte rows at 0x1a0c0, 0x1a200, 0x1a280, 0x1a3c0, 0x1b0c0, 0x1b3c0. Other rows show short runs (3-15 bytes) at 0x80-spaced positions, consistent with arena rows where only some cells differ per stage. 34 bytes reads as 17 cells times 2 bytes tile plus attr.
+- Landed probe wasm/stage_grid.mjs. Next: confirm row count and pitch plus cell encoding against screenshots, write format doc, then editor path. Items 5-7 (gimmicks, powerups, graphics) still queued behind it.
