@@ -149,6 +149,40 @@
       <code id="arenaInfo">13x17 tile grid @0x1A0C0</code></div>
     </div>
     <div class="devSec">
+      <h3>Graphics editor (custom stage / player / powerup art)</h3>
+      <div class="hint">Live SNES tile + palette editing. Boot a ROM, enter a battle, then: draw sheets, click a tile (or pick from the game canvas), paint pixels, apply. Active-pack edits reapply every frame. Bomb = BG tiles 2/6, fire = BG 0x62-0x6C. Players = OBJ tiles 0-7, palettes 8-11 (P1-P4). Free space for brand-new art: BG tiles 0x280+, OBJ tiles 208+. Shift-click (or right-click) a pixel = erase to color 0. Repoint maps a canvas cell at the selected tile (saved in pack).</div>
+      <div class="row"><button class="bbBtn sm" id="gfxDrawSheets">draw sheets</button>
+      <button class="bbBtn sm" id="gfxCensusBtn">map census</button>
+      <button class="bbBtn sm" id="gfxPick">pick from canvas</button>
+      <button class="bbBtn sm" id="gfxRepoint">repoint picked cell</button></div>
+      <div class="row"><span>Group:</span><select id="gfxGroup"><option value="bg">BG stage (0x0000, 640)</option><option value="obj">OBJ sprites (0x6000, 208)</option><option value="bg3">BG3 HUD (0x5000, 192)</option></select>
+      <span>Palette:</span><select id="gfxPalSel"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option><option value="7">7</option></select>
+      <code id="gfxTileInfo">no tile</code> <code id="gfxPalInfo"></code></div>
+      <div class="row"><span>BG:</span><canvas id="gfxSheetBg" style="image-rendering:pixelated;max-width:100%;border:1px solid #555;cursor:crosshair;"></canvas></div>
+      <div class="row"><span>OBJ:</span><canvas id="gfxSheetObj" style="image-rendering:pixelated;max-width:100%;border:1px solid #555;cursor:crosshair;"></canvas></div>
+      <div class="row"><span>BG3:</span><canvas id="gfxSheetBg3" style="image-rendering:pixelated;max-width:100%;border:1px solid #555;cursor:crosshair;"></canvas></div>
+      <div class="row" id="gfxCensusList"></div>
+      <div class="row"><canvas id="gfxTileEd" width="128" height="128" style="image-rendering:pixelated;border:1px solid #888;cursor:crosshair;"></canvas>
+      <div><div id="gfxPalRow"></div>
+      <div class="row"><button class="bbBtn sm" id="gfxApplyTile">apply tile</button>
+      <button class="bbBtn sm" id="gfxCaptureTile">reload tile</button>
+      <button class="bbBtn sm" id="gfxFreeSlot">free slot</button></div></div></div>
+      <div class="row"><span>Palette editor:</span><span id="gfxPalEd"></span></div>
+      <div class="row"><span>Costumes (P1-P4 = OBJ pals 8-11):</span>
+      <button class="bbBtn sm" id="gfxCostumeCap0">cap P1</button><button class="bbBtn sm" id="gfxCostumeRnd0">rnd P1</button><input type="checkbox" id="gfxCostume0">
+      <button class="bbBtn sm" id="gfxCostumeCap1">cap P2</button><button class="bbBtn sm" id="gfxCostumeRnd1">rnd P2</button><input type="checkbox" id="gfxCostume1">
+      <button class="bbBtn sm" id="gfxCostumeCap2">cap P3</button><button class="bbBtn sm" id="gfxCostumeRnd2">rnd P3</button><input type="checkbox" id="gfxCostume2">
+      <button class="bbBtn sm" id="gfxCostumeCap3">cap P4</button><button class="bbBtn sm" id="gfxCostumeRnd3">rnd P4</button><input type="checkbox" id="gfxCostume3">
+      <button class="bbBtn sm" id="gfxClearCostumes">all off</button></div>
+      <div class="hint">Costume = captured palette + your palette-editor tweaks: capture, tweak the 16 colors above (obj pal 8+P), check the box. Recapture anytime.</div>
+      <div class="row"><span>Pack:</span><input id="gfxPackName" size="16" placeholder="name"><span>stage:</span><select id="gfxPackStage"><option value="any">any</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select>
+      <button class="bbBtn sm" id="gfxNewPack">new pack</button>
+      <button class="bbBtn sm" id="gfxExport">export</button>
+      <label class="bbBtn sm" for="gfxImport">import</label><input type="file" id="gfxImport" accept=".json" hidden></div>
+      <div id="gfxPacks"></div>
+      <textarea id="gfxLog" readonly style="width:100%;max-width:860px;height:80px;font:11px/1.4 monospace;"></textarea>
+    </div>
+    <div class="devSec">
       <h3>Shell log</h3>
       <textarea id="logEl" readonly></textarea>
     </div>
@@ -324,3 +358,4 @@ self.onclose = function (e) {
 </script>
 <script src="src/bb_net.js"></script>
 <script src="src/bb_shell.js"></script>
+<script src="src/bb_gfx.js"></script>

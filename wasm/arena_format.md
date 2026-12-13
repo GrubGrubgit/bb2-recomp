@@ -75,3 +75,37 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Staging-0x08 is MIXED: (8,14) blastable-soft (pre-bomb N25 blocked, post-b1 walked => cleared by blast); (4,14) hard (fire-stops, blocks); (10,14) standable-hard (S-escape safe x2 + stood post-blast => fireproof-standable). Tile id alone predicts nothing (same for 0x02).
 - Hypothesis (unproven): drops come only from 0x0a/0x0c cells, which resist power-1 (need power-ups first - circular - or chained blasts). Battle-mode items otherwise unobserved.
 - Item-4 doc revision: 0x02/0x08 both mixed soft/hard live; 0x04 pillar-hard; 0x0a row-hard; 0x0c fireproof-hard. Render art does not distinguish live state; probe each cell.
+
+## Custom graphics (Item 7, probe-proven 2026-12-13, probes gfx_probe-gfx_mapdump)
+
+Battle art lives in PPU VRAM/CGRAM/OAM (mode 1: BG1/BG2 4bpp, BG3 2bpp).
+Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
+
+- BG CHR word 0x0000 (640 tiles): stage art. Verified stage-5 ids (BG2 map):
+  floor 0x08/0x0A pal 6, soft 0x02 pal 7, hard-checker 0x04 pal 7,
+  border 0x20/0x22/0x24/0x26/0x28/0x40/0x42/0x44/0x60/0x62 pal 7,
+  warp RED 0x46 / BLUE 0x2a pal 6, fireproof-0c art 0x0c pal 6,
+  bomb 0x02/0x06 (single map cell toggles 0x502<->0x506 while armed),
+  fire 0x62-0x6C (cross arms, 1 frame each side of blast).
+- BG2 map word 0x4000 (32x32, arena rows 3-15 cols 0-16, scroll h8/v22).
+  Map writes persist; single-word edits blink exact 8px cells (bomb proof).
+- BG3 map 0x5C00 + CHR 0x5000: HUD/border art.
+- OBJ CHR word 0x6000 (208 tiles): players tiles 0-7 (P1 standing = 0,2),
+  bombs/fire orbs, "HURRY" text, icons. Live OAM: P1 = entries 72-73,
+  COM/P2 = 64-65 (two 16x16-stacked parts each). Unused entries park x255/y224.
+- CGRAM: BG pals 0-7, OBJ pals 8-15 (P1-P4 = 8-11; pal 12 = fire-white).
+  RULE: game rewrites CGRAM every frame (palette anim) - costume/palette
+  overrides MUST reapply after every bb_run_frame. VRAM CHR/map writes
+  persist (no per-frame re-upload); game never clobbers them.
+- Free CHR for brand-new art: BG words 0x2800-0x37FF (tiles 0x280-0x37F),
+  OBJ from word 0x6D00 (tile 208+). Repoint any map cell at new tiles.
+- No decoded-tile cache in render path (direct vram reads per line);
+  PpuSetExtraObjects is exported (future: host-composed custom sprites).
+- Item 6 note: battle drops nothing, so powerup art = OBJ icon tiles,
+  browsed/edited visually; custom powerup BEHAVIOR still needs Item-6 work.
+- In-page editor: www/bb_gfx.js + Graphics devSec (sheets, 8x8 pixel
+  editor, palette editor, costumes, canvas picker, map census+repoint,
+  stage packs in localStorage with JSON export/import, per-frame reapply
+  via wrapped bb_run_frame). Verified: node headless proof (inverted floor
+  tile repaints odd floor columns; border-bit edits land) + in-page smoke
+  (sheets/census/packs/paint/picker/repoint/costume-apply all green).

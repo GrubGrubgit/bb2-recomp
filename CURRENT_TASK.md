@@ -348,3 +348,28 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   see wasm/arena_format.md "Stage gimmicks" section (probe-proven).
 - Open: s7/s6/s1 singles, BLUE exit, shell trigger-warps (needs wram XY), item drops (Item 6).
 - Lab: bb/wasm/gimmick_cage*.mjs (41-56 = BLUE campaign), shots in session homes (not committed).
+
+## Item 7 graphics (2026-12-13, DONE v1)
+- Verbatim user req: "Well mostly I would like for users to be able to add
+  custom graphics for their stages, modify existing graphics and modify player
+  graphics or powerups graphics for modified powerups"
+- Mapping (probes gfx_probe-gfx_mapdump, all headless): BG CHR 0x0000 (stage
+  ids: floor 08/0A, soft 02, hard 04, border 2x/4x/6x, warp 46/2a, bomb 02/06
+  blink, fire 62-6C), BG2 map 0x4000 (persists, single-cell blink proven),
+  BG3 map 0x5C00/CHR 0x5000 (HUD), OBJ CHR 0x6000 (players 0-7; P1=OAM 72-73,
+  COM=64-65), CGRAM BG 0-7/OBJ 8-15 (P1-P4=8-11). CGRAM rewritten by game
+  every frame -> overrides reapply per frame; VRAM writes persist.
+  Free CHR: BG tiles 0x280+, OBJ tiles 208+. Full table: arena_format.md.
+- Built (device-tree-only, zero src/index.html/main.pjs edits):
+  wasm/www/bb_gfx.js (sheets, pixel+palette editors, costumes, canvas
+  picker, census+repoint, packs w/ export/import, per-frame reapply by
+  wrapping bb_run_frame) + Graphics devSec in wasm/www/index.html.
+  No wasm rebuild (all exports already present); mirror to src/ at release.
+- Verified: headless tile-invert proof (68K px repaint) + in-page smoke
+  (sheets/census/packs/paint/pick/repoint/costume-apply green).
+- Open: exact 16px composition detail (odd floor columns share tile 0 -
+  discoverable live in editor), stage-specific CHR census per stage 0-7,
+  animated-tile etiquette (reapply freezes anim), PpuSetExtraObjects v2
+  (animated custom powerups), custom powerup BEHAVIOR (Item-6 follow-up).
+- Lab: wasm/gfx_probe*.mjs + gfx_mapdump.mjs committed; shots/b64 stay in
+  session homes + workspace scratch (not committed).
