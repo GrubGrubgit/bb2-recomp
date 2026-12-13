@@ -320,3 +320,21 @@ int bb_audio_read(unsigned out_ptr, int max_frames) {
   RtlRenderAudio(out, n, 2);
   return n;
 }
+extern unsigned long RtlRollbackSnapshotBound(void);
+extern unsigned long RtlRollbackSaveToMemory(void *data, unsigned long capacity);
+extern int RtlRollbackLoadFromMemory(const void *data, unsigned long size);
+extern unsigned long RtlNetplaySnapshotToMemory(void *data, unsigned long capacity);
+extern unsigned long RtlNetplaySnapshotHashedBytes(unsigned long size);
+extern void RtlSetSpeculativeFrame(int on);
+unsigned long bb_net_bound(void) { return RtlRollbackSnapshotBound(); }
+unsigned long bb_net_save(unsigned data_ptr, unsigned long capacity) { return RtlRollbackSaveToMemory((void *)(size_t)data_ptr, capacity); }
+int bb_net_load(unsigned data_ptr, unsigned long size) { return RtlRollbackLoadFromMemory((const void *)(size_t)data_ptr, size) ? 1 : 0; }
+unsigned long bb_net_verify(unsigned data_ptr, unsigned long capacity) { return RtlNetplaySnapshotToMemory((void *)(size_t)data_ptr, capacity); }
+unsigned long bb_net_hashed(unsigned long size) { return RtlNetplaySnapshotHashedBytes(size); }
+void bb_net_speculative(int on) { RtlSetSpeculativeFrame(on ? 1 : 0); }
+extern unsigned long RtlSaveSnapshotToMemory(void *data, unsigned long capacity);
+unsigned long bb_net_need(void) {
+  unsigned long plain = RtlSaveSnapshotToMemory((void*)0, 0);
+  if (!plain) return 0;
+  return plain + 65536;
+}

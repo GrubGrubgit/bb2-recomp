@@ -250,3 +250,18 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Next: Item 3 online play lobby plus rollback wiring on the stable menu and sim.
 ## Push blocked 2026-12-12
 - Commit 48a1048 is landed and the tree is clean, but git push origin master fails on this device: no credential helper, no ssh keys, https asks for a username with no terminal. Push was possible in an earlier session, so credentials existed then and are gone now. Next session with auth: git push origin master. Nothing else is pending for Item 2.
+
+## User 2026-12-13 (verbatim): Ok continue
+- Standing instruction to proceed with the next item in the working plan (Item 3 online play lobby plus rollback wiring) after Item 2 green plus shell cleanup.
+## Item 3 plan 2026-12-13 online play lobby plus rollback (record-before-build)
+- Transport: public lobby server over page WebSocket, same WS_LOBBY protocol the native clients speak. No new server, no UDP, no ICE in the page. After launch, inputs ride the seated signal relay (type values outside ICE 130-136, text under 4096 bytes, 30 Hz sends inside the 60 per second bucket).
+- Identity: game_name superbomberman2-usa, game_version from wasm abi plus build hash. match_caps v1 with rollback true and input_delay 3. Max 4 seats, slot maps 1 to 1 to multitap seat, empty seats stay COM through the Item 2 setup bytes.
+- Rollback driver in shell JS: per-frame rollback save ring, remote input predict by repeat-last, resim on mispredict, periodic netplay hash compare for desync detect plus return-to-lobby.
+- Wasm side, thin exports only, engine already compiles them in: bound, save, load in rollback format, netplay snapshot plus hashed length for verify. No engine changes, no invented formats.
+- Gates in order. Phase A device headless: round-trip save-load hash equality, resim equivalence after load with identical inputs, two-instance peer agreement on same inputs, snapshot bound sizing. Phase B shell plus mirror: rollback driver with loopback transport proof, lobby UI create-join-seats-start. Phase C live: two-client protocol round-trip against the public server, then real play.
+- Determinism note: sim is proven deterministic, menu WRAM plus VRAM writes ride inside the guest snapshot, no page randomness enters the sim.
+## Item 3 Phase A interim 2026-12-13 (rollback save sizing root cause, thin exports, gates green)
+- Root cause: RtlRollbackSnapshotBound returns 1067188 but the title needs 1258197. Beam raster state is 921720 bytes, so plain snapshot is 1239585, rollback is 1258197. Bound assumes 1 MiB plus residue and cannot fit this title. Saving into a bound-sized buffer returns 0. Not a guard or determinism fault.
+- Fix: thin wasm exports only, no engine changes. bb_net_bound, bb_net_save, bb_net_load, bb_net_verify, bb_net_hashed, bb_net_speculative, plus bb_net_need which returns plain size plus 65536. Shell driver must allocate need bytes, not bound bytes.
+- Gates green on device headless with need-sized buffer: save 1258197, load rc 1, resim exact true, two-instance peer byte-equal true, verify 1258197 hashed 1239589. Build out and www bb2.wasm 691672.
+- Next: Phase B shell rollback driver plus lobby UI with loopback proof, then Phase C live two-client round-trip. Device www synced.
