@@ -363,6 +363,21 @@
     } else if (msg.op === 'signal' || msg.op === 'relay') {
       // Phase C: seated input relay arrives here. Type values outside ICE 130-136.
       try { Net.onSignal(msg); } catch (e) {}
+    } else if (msg.op === 'joined') {
+      if (msg.lobby) Net.lobbyId = msg.lobby;
+      status('lobby: ' + Net.lobbyId);
+      log('joined lobby=' + Net.lobbyId);
+    } else if (msg.op === 'input') {
+      if (typeof msg.f === "number" && msg.p) {
+        try { Net.onRemoteInputs(msg.f | 0, msg.p.slice ? msg.p.slice(0, 4) : msg.p); } catch (e) {}
+      }
+    } else if (msg.op === 'launch') {
+      if (msg.lobby) Net.lobbyId = msg.lobby;
+      try { Net.autoSeats2P(); } catch (e) {}
+      status('launch! lobby=' + Net.lobbyId);
+      log('launch lobby=' + Net.lobbyId + ' seats=' + Net.seats.join(','));
+    } else if (msg.op === 'peer') {
+      log('peer ' + (msg.id || '?'));
     } else if (msg.op === 'error') {
       log('server error: ' + (msg.reason || msg.message || '?'));
     }
@@ -381,19 +396,73 @@
   Net.setSeat = function (seat) { return Net.send({ op: 'seat', lobby_id: Net.lobbyId, seat: seat }); };
   Net.launch = function () { return Net.send({ op: 'launch', lobby_id: Net.lobbyId }); };
 
-  // Phase C hook: incoming relayed inputs.
+  // Phase C: incoming relayed inputs -> onRemoteInputs (2P: first remote seat).
+  Net.remoteSeatOf = function (from) {
+    for (var s = 0; s < 4; s++) {
+      if (s !== Net.mySeat && Net.seats[s] === 1) return s;
+    }
+    return -1;
+  };
   Net.onSignal = function (msg) {
-    log('signal type=' + msg.type);
+    if (!msg) return;
+    var fr = -1, pad = 0, ok = false;
+    try {
+      var t = msg.text || '';
+      if (typeof t === 'string' && t.indexOf('in:') === 0) {
+        var parts = t.split(':');
+        fr = parseInt(parts[1], 10) || 0; pad = parseInt(parts[2], 10) || 0; ok = true;
+      } else if (typeof msg.f === "number" && msg.p !== undefined) {
+        fr = msg.f | 0;
+        pad = (typeof msg.p === "number") ? msg.p : (msg.p[Net.remoteSeatOf()] || 0);
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    if (!ok || fr < 0) { log("signal type=" + msg.type); return; }
+    var seat = Net.remoteSeatOf(msg.from);
+    if (seat < 0) return;
+    var pads = [0, 0, 0, 0];
+    pads[seat] = pad;
+    Net.onRemoteInputs(fr, pads);
   };
 
-  // Phase C: broadcast local input at 30 Hz inside the 60/s bucket.
+  // Phase C: broadcast local input at 30 Hz on every OPEN transport.
   Net.sendInput = function (frame, pad) {
-    if (!Net.ws || Net.ws.readyState !== 1) return false;
-    var text = 'in:' + frame + ':' + (pad || 0);
-    if (text.length >= 4096) return false;
-    try { Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 200, text: text })); return true; } catch (e) { return false; }
+    var any = false;
+    try {
+      if (Net.ws && Net.ws.readyState === 1) {
+        var text = 'in:' + frame + ':' + (pad || 0);
+        if (text.length < 4096) {
+          Net.ws.send(JSON.stringify({ op: "signal", lobby_id: Net.lobbyId, type: 200, text: text }));
+          any = true;
+        }
+      }
+    } catch (e) {}
+    try {
+      if (Net.psock) {
+        var full = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
+        full[Net.mySeat] = pad || 0;
+        Net.psock.send(JSON.stringify({ op: "input", lobby: Net.lobbyId, f: frame, p: full }));
+        any = true;
+      }
+    } catch (e) {}
+    try {
+      if (Net.rtcDc && Net.rtcDc.readyState === "open") {
+        var Ow = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
+        Ow[Net.mySeat] = pad || 0;
+        Net.webrtcSend(frame, Ow);
+        any = true;
+      }
+    } catch (e) {}
+    return any;
   };
 
+  // Lobby default: 2P (my seat local, first other seat remote, rest COM).
+  Net.autoSeats2P = function () {
+    var s = [2, 2, 2, 2];
+    s[Net.mySeat] = 0;
+    for (var i = 0; i < 4; i++) { if (i !== Net.mySeat) { s[i] = 1; break; } }
+    Net.seats = s;
+  };
   window.BBNet = Net;
 })();
 
@@ -449,17 +518,43 @@
       try {
         var mode = ($('netMode') || {}).value || 'loopback';
         var seat = parseInt((($('netSeat') || {}).value || '0'), 10) || 0;
-        BBNet.startMatch({ mode: mode, mySeat: seat, seats: [0, 2, 2, 2] });
+        if (mode === 'lobby') { try { BBNet.mySeat = seat; BBNet.autoSeats2P(); } catch (e) {} }
+        BBNet.startMatch({ mode: mode, mySeat: seat, seats: (mode === 'lobby') ? BBNet.seats.slice(0, 4) : [0, 2, 2, 2] });
       } catch (e) {}
     });
     $('netStopBtn').addEventListener('click', function () { try { BBNet.stopMatch(); } catch (e) {} });
+    (function () {
+      var tp = $('netTransport');
+      if (tp && !tp.dataset.bound) { tp.dataset.bound = '1';
+        tp.addEventListener('change', function () { try { BBNet.transport = tp.value; } catch (e) {} });
+        try { BBNet.transport = tp.value || 'direct'; } catch (e) {}
+      }
+    })();
     $('netConnBtn').addEventListener('click', function () {
-      try { BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value, ($('netRelay') || {}).value); } catch (e) {}
+      try {
+        var t = (($('netTransport') || {}).value) || BBNet.transport || 'direct';
+        BBNet.transport = t;
+        if (t === 'perchance') { BBNet.perchanceConnect(); return; }
+        if (t === 'webrtc') { try { var st = $('netStatus'); if (st) st.textContent = 'webrtc: make offer code, exchange, then start match'; } catch (e) {} return; }
+        BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value, ($('netRelay') || {}).value);
+      } catch (e) {}
     });
     $('netListBtn').addEventListener('click', function () { try { BBNet.list(); } catch (e) {} });
     $('netCreateBtn').addEventListener('click', function () { try { BBNet.createLobby('bb2-match', 4); } catch (e) {} });
     $('netJoinBtn').addEventListener('click', function () { try { BBNet.joinLobby(($('netLobby') || {}).value); } catch (e) {} });
     $('netLaunchBtn').addEventListener('click', function () { try { BBNet.launch(); } catch (e) {} });
+    (function () {
+      var ob = $('netRtcOfferBtn'), ab = $('netRtcAnswerBtn'), fb = $('netRtcFinalBtn'), code = $('netRtcCode');
+      if (ob && !ob.dataset.bound) { ob.dataset.bound = '1';
+        ob.addEventListener('click', function () { BBNet.webrtcCreate().then(function (c) { if (code) code.value = c; }, function (e) { try { $('netStatus').textContent = 'offer failed'; } catch (e2) {} });});
+      }
+      if (ab && !ab.dataset.bound) { ab.dataset.bound = '1';
+        ab.addEventListener('click', function () { BBNet.webrtcAcceptOffer(code ? code.value : '').then(function (c) { if (code) code.value = c; }, function (e) { try { $('netStatus').textContent = 'accept failed'; } catch (e2) {} });});
+      }
+      if (fb && !fb.dataset.bound) { fb.dataset.bound = '1';
+        fb.addEventListener('click', function () { BBNet.webrtcAcceptAnswer(code ? code.value : ''); });
+      }
+    })();
     BBNet.onLobbyList = function (msg) {
       try {
         var el = $('netLobbies');

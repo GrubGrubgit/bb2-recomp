@@ -356,7 +356,7 @@
               var all = pads.slice();
               BBNet.step(0, all);
             } else { BBNet.step(lp); }
-            if (BBNet.frame % 30 === 0) { try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {} }
+            if (BBNet.frame % 2 === 0) { try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {} }
           } catch (e) { for (var q2 = 0; q2 < 5; q2++) ex.bb_set_pad(q2, pads[q2]); ex.bb_run_frame(); }
         } else { for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]); ex.bb_run_frame(); }
         refreshMem();

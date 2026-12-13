@@ -307,3 +307,10 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - "Continue"
 - Rule: follow the working rules already given, never disobey (device-tree-only, no src edits, verbatim first, ROM never committed, src/gen never edited).
 - Plan: Perchance=server-plugin relay (Perchance hosts), zip/APK=direct ws:// as-is, GitHub https=WebRTC P2P manual SDP (no server). Rollback core untouched.
+
+# 2026-12-13 phase-c wiring (verbatim, recorded before acting)
+- "Conrinue"
+- Rule: device-tree-only, no src edits, verbatim first, commit clean.
+- Scope: wire transports added by patch #1 (receive parse, transport-aware
+  connect+send, RTC buttons, lobby auto-seats 2P, shell send %30->%2 for the
+  documented 30Hz intent). Rollback core untouched.
