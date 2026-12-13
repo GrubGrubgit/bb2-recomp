@@ -264,4 +264,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Root cause: RtlRollbackSnapshotBound returns 1067188 but the title needs 1258197. Beam raster state is 921720 bytes, so plain snapshot is 1239585, rollback is 1258197. Bound assumes 1 MiB plus residue and cannot fit this title. Saving into a bound-sized buffer returns 0. Not a guard or determinism fault.
 - Fix: thin wasm exports only, no engine changes. bb_net_bound, bb_net_save, bb_net_load, bb_net_verify, bb_net_hashed, bb_net_speculative, plus bb_net_need which returns plain size plus 65536. Shell driver must allocate need bytes, not bound bytes.
 - Gates green on device headless with need-sized buffer: save 1258197, load rc 1, resim exact true, two-instance peer byte-equal true, verify 1258197 hashed 1239589. Build out and www bb2.wasm 691672.
-- Next: Phase B shell rollback driver plus lobby UI with loopback proof, then Phase C live two-client round-trip. Device www synced.
+- Next: Phase B shell rollback driver plus lobby UI with loopback proof, then Phase C live two-client round-trip. Device www synced.## Push blocked 2026-12-13
+- Commits 257b0bf plus priors pending: device has no credential helper, no ssh keys, https asks for username with no terminal. Next session with auth: git push origin master.
