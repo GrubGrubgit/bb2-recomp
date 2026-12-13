@@ -298,3 +298,12 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - In-page arena editor in Dev view: dump-current fills 13 lines of hex tiles from live WRAM, apply writes tile bytes back (palette kept). Preview green, no template errors.
 - Open follow-ups: 0x0a and 0x0c item mapping, 0x1B0C0 copy semantics, Items 5-7.## Push blocked 2026-12-13
 - Commits plus priors pending: no credentials on device. Next session with auth: git push origin master.
+
+# 2026-12-13 no-server transports (verbatim, recorded before acting)
+- "STOP WOEKING IN SRC"
+- "Dude there are three release targets"
+- "What do you mean perchance hosting only that is one of the fucking release pages. Can a GitHub page hose a server?"
+- "Ok well how else can it be done without a web socket then"
+- "Continue"
+- Rule: follow the working rules already given, never disobey (device-tree-only, no src edits, verbatim first, ROM never committed, src/gen never edited).
+- Plan: Perchance=server-plugin relay (Perchance hosts), zip/APK=direct ws:// as-is, GitHub https=WebRTC P2P manual SDP (no server). Rollback core untouched.

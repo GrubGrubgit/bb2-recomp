@@ -51,6 +51,7 @@
     displayName: 'P1',
     serverUrl: 'ws://netplay.retcomm.net:8765',
     relayUrl: '', // wss relay in front of the ws-only lobby; persisted to localStorage bbRelay
+    transport: 'direct', // direct | perchance | webrtc (zero user server; rollback core shared)
     onLobbyList: null
   };
 
@@ -262,6 +263,87 @@
     return new Promise(function (resolve, reject) { tryOne(primary, name, resolve, reject, false); });
   };
 
+  // Zero-server transports. Rollback core untouched: both feed Net.remoteQueue like the ws path.
+  Net.perchanceConnect = function () {
+    return new Promise(function (resolve) {
+      var root = null;
+      try { root = (typeof window !== 'undefined' && window.root) ? window.root : (typeof root !== 'undefined' ? root : null); } catch (e) {}
+      if (!root || !root.createServerSocket) { status('perchance transport needs server-plugin import'); log('add: createServerSocket = {import:server-plugin}'); resolve(false); return; }
+      var sock;
+      try { sock = root.createServerSocket(); } catch (e) { status('perchance socket failed'); resolve(false); return; }
+      Net.psock = sock;
+      var opened = false;
+      sock.addEventListener('open', function () {
+        opened = true;
+        try { sock.send(JSON.stringify({ op: 'hello', display_name: Net.displayName, game_name: 'superbomberman2-usa' })); } catch (e) {}
+        status('perchance lobby open'); log('perchance lobby open');
+        resolve(true);
+      });
+      sock.addEventListener('message', function (ev) {
+        var msg = null; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        Net.onServer(msg, function () {});
+      });
+      sock.addEventListener('close', function (ev) {
+        var code = (ev && ev.code) || 0;
+        if (code === 4403) { status('perchance-only: open this page on perchance.org'); log('4403: server-plugin works on perchance.org only (GH/APK use other transports)'); }
+        else { status('perchance lobby closed'); }
+        Net.psock = null;
+        if (!opened) { try { resolve(false); } catch (e) {} }
+      });
+      setTimeout(function () { if (!opened) { try { resolve(false); } catch (e) {} } }, 6000);
+    });
+  };
+
+  // WebRTC manual-SDP transport: no server at all. Host: createOffer -> send code via any chat.
+  // Guest: acceptOffer(code) -> send answer code back. Host: acceptAnswer(code). Inputs ride the DataChannel.
+  Net.rtc = null; Net.rtcDc = null;
+  Net.webrtcCreate = function () {
+    return new Promise(function (resolve, reject) {
+      var pc;
+      try { pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); } catch (e) { reject(e); return; }
+      Net.rtc = pc;
+      var dc = pc.createDataChannel('inputs');
+      Net.rtcDc = dc;
+      dc.onmessage = function (ev) { try { Net.onRtcInput(JSON.parse(ev.data)); } catch (e) {} };
+      dc.onopen = function () { status('webrtc open (host)'); log('webrtc dc open'); };
+      pc.ondatachannel = function (ev) {
+        Net.rtcDc = ev.channel;
+        Net.rtcDc.onmessage = function (e2) { try { Net.onRtcInput(JSON.parse(e2.data)); } catch (e3) {} };
+      };
+      pc.onicecandidate = function (ev) { if (!ev.candidate) { try { resolve(btoa(JSON.stringify(pc.localDescription))); } catch (e) { reject(e); } } };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(reject);
+    });
+  };
+  Net.webrtcAcceptOffer = function (code) {
+    return new Promise(function (resolve, reject) {
+      var pc;
+      try { pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); } catch (e) { reject(e); return; }
+      Net.rtc = pc;
+      pc.ondatachannel = function (ev) {
+        Net.rtcDc = ev.channel;
+        Net.rtcDc.onmessage = function (e2) { try { Net.onRtcInput(JSON.parse(e2.data)); } catch (e3) {} };
+        Net.rtcDc.onopen = function () { status('webrtc open (guest)'); log('webrtc dc open'); };
+      };
+      var o = null; try { o = JSON.parse(atob(String(code).trim())); } catch (e) { reject(e); return; }
+      pc.setRemoteDescription(o).then(function () { return pc.createAnswer(); }).then(function (a) {
+        return pc.setLocalDescription(a).then(function () {
+          pc.onicecandidate = function (ev) { if (!ev.candidate) { try { resolve(btoa(JSON.stringify(pc.localDescription))); } catch (e) { reject(e); } } };
+        });
+      }).catch(reject);
+    });
+  };
+  Net.webrtcAcceptAnswer = function (code) {
+    var a = null; try { a = JSON.parse(atob(String(code).trim())); } catch (e) { return Promise.reject(e); }
+    try { return Net.rtc.setRemoteDescription(a).then(function () { status('webrtc open (host)'); }); } catch (e) { return Promise.reject(e); }
+  };
+  Net.webrtcSend = function (frame, pads) {
+    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify({ f: frame, p: pads })); } catch (e) {}
+  };
+  Net.onRtcInput = function (m) {
+    if (!m || typeof m.f !== 'number' || !m.p) return;
+    Net.remoteQueue[m.f] = m.p;
+    for (var s = 0; s < 4; s++) { if (m.p[s] !== undefined) Net.lastRemote[s] = m.p[s]; }
+  };
   Net.onServer = function (msg, resolve) {
     if (!msg || !msg.op) return;
     if (msg.op === 'welcome') {

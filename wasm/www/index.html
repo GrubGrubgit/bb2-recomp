@@ -122,6 +122,7 @@
     <div class="devSec">
       <h3>Netplay (rollback, battle mode)</h3>
       <div class="row"><span>Status:</span><code id="netStatus">net idle</code></div>
+      <div class="row"><span>Transport:</span><select id="netTransport"><option value="direct">direct ws (zip/APK)</option><option value="perchance">perchance server (this page on perchance.org)</option><option value="webrtc">webrtc p2p manual code (github https)</option></select> <button class="bbBtn sm" id="netRtcOfferBtn">make offer code</button><button class="bbBtn sm" id="netRtcAnswerBtn">accept offer</button><button class="bbBtn sm" id="netRtcFinalBtn">accept answer</button></div>
       <div class="row"><span>Mode:</span><select id="netMode"><option value="loopback">loopback (offline test)</option><option value="lobby">lobby (online)</option></select>
       <span>Seat:</span><select id="netSeat"><option value="0">P1</option><option value="1">P2</option><option value="2">P3</option><option value="3">P4</option></select>
       <button class="bbBtn sm" id="netStartBtn">start match</button>
@@ -131,6 +132,7 @@
       <span>Name:</span><input id="netName" size="10" value="P1">
       <button class="bbBtn sm" id="netConnBtn">connect</button>
       <button class="bbBtn sm" id="netListBtn">list</button></div>
+      <div class="row"><span>WebRTC code:</span><input id="netRtcCode" size="20" placeholder="paste offer/answer code"></div>
       <div class="row"><span>Lobby:</span><input id="netLobby" size="20" placeholder="lobby id">
       <button class="bbBtn sm" id="netCreateBtn">create</button>
       <button class="bbBtn sm" id="netJoinBtn">join</button>
@@ -242,6 +244,49 @@
     </div>
   </div>
 </div>
+<script type="text/x-server-plugin">
+// BB2 lobby relay (Perchance hosts this; zero user server). Ephemeral matchmaking +
+// event-sourced input relay. Lobbies live in globals (rebuilt after hibernation).
+var LOBBIES = {};
+function lobby(id) {
+  if (!LOBBIES[id]) LOBBIES[id] = { seq: 0, members: {} };
+  return LOBBIES[id];
+}
+self.onopen = function (e) {};
+self.onmessage = function (e) {
+  var conn = e.conn, raw = e.data, msg = null;
+  try { msg = JSON.parse(typeof raw === "string" ? raw : ""); } catch (err) { return; }
+  if (!msg || typeof msg.op !== "string") return;
+  if (msg.op === "hello") { conn.send(JSON.stringify({ op: "welcome", id: conn.id })); return; }
+  if (msg.op === "create" || msg.op === "join") {
+    var id = String(msg.lobby || "").slice(0, 64);
+    if (!id) return;
+    var L = lobby(id);
+    L.members[conn.id] = 1;
+    conn.subscribe("bb2:" + id);
+    conn.send(JSON.stringify({ op: "joined", lobby: id, seq: L.seq }));
+    pubsub.publish("bb2:" + id, JSON.stringify({ op: "peer", id: conn.id }));
+    return;
+  }
+  if (msg.op === "input") {
+    var lid = String(msg.lobby || "").slice(0, 64);
+    if (!lid || !LOBBIES[lid] || !LOBBIES[lid].members[conn.id]) return;
+    var fr = msg.f | 0; if (fr < 0 || fr > 1000000) return;
+    var L2 = LOBBIES[lid]; L2.seq++;
+    pubsub.publish("bb2:" + lid, JSON.stringify({ op: "input", n: L2.seq, from: conn.id, f: fr, p: msg.p }));
+    return;
+  }
+  if (msg.op === "launch") {
+    var ll = String(msg.lobby || "").slice(0, 64);
+    if (!ll || !LOBBIES[ll]) return;
+    pubsub.publish("bb2:" + ll, JSON.stringify({ op: "launch", lobby: ll }));
+    return;
+  }
+};
+self.onclose = function (e) {
+  try { for (var k in LOBBIES) { if (LOBBIES[k].members) delete LOBBIES[k].members[e.conn.id]; } } catch (err) {}
+};
+</script>
 <script>
 // BB2 boot-error reporter - classic script so it runs even if the shell below
 // fails to load. Surfaces the real error in #status + #bbBootErr.
