@@ -1,0 +1,97 @@
+// Device probe F: single-tile push tests (runs on device with node).
+// Usage: node gimmick_push.mjs <wasm> <rom>
+// For each (stage, adj cell, push dir, target cell): boot, clear soft/hard/item
+// interior (keep 0x2x/0x40 families), goto adj, push 25f into target, drift 40f.
+// Prints penetration + drift + saves 2 shots per target.
+import fs from 'node:fs';
+var wasmBuf = fs.readFileSync(process.argv[2]);
+var romBuf = fs.readFileSync(process.argv[3]);
+var sigToType = {0:0,1:1,3:3,4:4,6:6,7:7,10:10,13:13,14:14,17:17,19:19,20:20,21:21,22:22};
+var typeResult = {0:0,1:0,3:1,4:0,6:1,7:0,10:0,13:1,14:0,17:2,19:1,20:2,21:0,22:0};
+var importSigs = [0,4,1,1,0,0,0,10,19,1,4,4,4,17,6,4,4,4,0,4,7,20,20,13,19,4,4,14,4,21,4,22,0,3,0,6,7,0];
+var S=0x08,D=0x20,R=0x80,L=0x40,U=0x10;
+var sched=[[380,395,S],[650,662,D],[750,765,S],[1150,1165,S],[1500,1515,S],[1750,1765,S],[1910,1922,R],[2030,2042,R],[2150,2162,R],[2270,2282,D],[2330,2342,R],[2450,2462,R],[2570,2582,D],[2990,3002,D],[3050,3062,R],[3200,3215,S]];
+function menuPad(f){for(var k=0;k<sched.length;k++){var s=sched[k];if(f>=s[0]&&f<s[1])return s[2];}return 0;}
+var SHOTHOME='/data/data/com.termux/files/home/ai-bridge/session-homes/sess-20261119-185804-32ed';
+var BBX={l:8,r:247,t:24,b:231};
+function boot(stage){
+  var mod=new WebAssembly.Module(wasmBuf);
+  var env={};
+  WebAssembly.Module.imports(mod).filter(function(i){return i.kind==='function';}).forEach(function(imp,idx){
+    var s=importSigs[idx];var r=(s!==undefined)?typeResult[sigToType[s]]:0;
+    env[imp.name]=function(){if(r===2)return 0n;return 0;};
+  });
+  var ex=new WebAssembly.Instance(mod,{env:env}).exports;
+  var mem=function(){return new Uint8Array(ex.memory.buffer);};
+  if(ex.__wasm_call_ctors)ex.__wasm_call_ctors();
+  var rp=ex.malloc(romBuf.length+64);mem().set(romBuf,rp);
+  ex.bb_boot(rp,romBuf.length);
+  for(var f=1;f<3400;f++){ex.bb_set_pad(0,menuPad(f));ex.bb_run_frame();}
+  ex.bb_dbg_wram_set(0x1ccd,stage);
+  for(var g=3400;g<=3415;g++){ex.bb_set_pad(0,S);ex.bb_run_frame();}
+  for(var h=3416;h<=4700;h++){ex.bb_set_pad(0,0);ex.bb_run_frame();}
+  function tileAt(r,c){return ex.bb_dbg_wram_byte(0x1a0c0+r*0x40+c*2)&0xff;}
+  for(var rr=1;rr<=11;rr++)for(var cc=1;cc<=15;cc++){
+    var t=tileAt(rr,cc);
+    if(t===0x02||t===0x04||t===0x08||t===0x0a||t===0x0c)ex.bb_dbg_wram_set(0x1a0c0+rr*0x40+cc*2,0x20);
+  }
+  for(var w=0;w<30;w++){ex.bb_set_pad(0,0);ex.bb_run_frame();}
+  return {ex:ex,mem:mem,tileAt:tileAt};
+}
+function fb(st){var m=st.mem();var ptr=st.ex.bb_video_ptr();return Buffer.from(m.subarray(ptr,ptr+256*224*4));}
+function centroid(st,prev){
+  var px=fb(st);var pts=[];
+  for(var y=28;y<224;y++)for(var x=0;x<256;x++){var o=(y*256+x)*4;
+    if(px[o]>200&&px[o+1]>200&&px[o+2]>200)pts.push([x,y]);}
+  if(!pts.length)return null;
+  var use=pts;
+  if(prev){var near=pts.filter(function(p){return Math.abs(p[0]-prev.x)<40&&Math.abs(p[1]-prev.y)<40;});if(near.length>3)use=near;}
+  var sx=0,sy=0;use.forEach(function(p){sx+=p[0];sy+=p[1];});
+  return {x:sx/use.length,y:sy/use.length,n:pts.length};
+}
+function shot(st,tag){
+  var px=fb(st);var rgb=Buffer.alloc(256*224*3);
+  for(var i=0,j=0;i<px.length;i+=4,j+=3){rgb[j]=px[i];rgb[j+1]=px[i+1];rgb[j+2]=px[i+2];}
+  fs.writeFileSync(SHOTHOME+'/push_'+tag+'.ppm',Buffer.concat([Buffer.from('P6\n256 224\n255\n','ascii'),rgb]));
+}
+function cellpx(r,c){return [BBX.l+(c+0.5)*(BBX.r-BBX.l+1)/17,BBX.t+(r+0.5)*(BBX.b-BBX.t+1)/13];}
+function step(st,dir,frames){for(var k=0;k<frames;k++){st.ex.bb_set_pad(0,dir);st.ex.bb_run_frame();}}
+var DIRV={R:[1,0],L:[-1,0],D:[0,1],U:[0,-1]};
+var DIRC={R:R,L:L,D:D,U:U};
+// [stage, adjR,adjC, pushDir, tgtR,tgtC, label]
+var TESTS=[
+  [6, 6,7, 'R', 6,8, 's6-center-4a'],
+  [7, 5,7, 'R', 5,8, 's7-center-64'],
+  [7, 7,7, 'R', 7,8, 's7-center-6a'],
+  [5, 3,3, 'R', 3,4, 's5-single-46'],
+  [1, 4,3, 'R', 4,4, 's1-lattice-6c'],
+  [0, 1,5, 'R', 1,9, 's0-floor-ctrl']
+];
+TESTS.forEach(function(t){
+  var st=boot(t[0]);
+  var tp=cellpx(t[1],t[2]);
+  var pos=centroid(st,null), ok=false;
+  for(var it=0;it<50;it++){
+    var p=centroid(st,pos);if(p)pos=p;
+    var dx=tp[0]-pos.x, dy=tp[1]-pos.y;
+    if(Math.abs(dx)<7&&Math.abs(dy)<7){ok=true;break;}
+    if(Math.abs(dx)>=Math.abs(dy))step(st,dx>0?R:L,5);
+    else step(st,dy>0?D:U,5);
+  }
+  var pa=centroid(st,pos);if(pa)pos=pa;
+  var d=DIRV[t[3]];
+  shot(st,t[5]+'_pre');
+  var x0=pos.x,y0=pos.y;
+  step(st,DIRC[t[3]],25);
+  var pb=centroid(st,pos);if(pb)pos=pb;
+  shot(st,t[5]+'_post');
+  var penx=pos.x-x0, peny=pos.y-y0;
+  var penAlong=penx*d[0]+peny*d[1];
+  var qx=pos.x,qy=pos.y;
+  for(var k2=0;k2<40;k2++){st.ex.bb_set_pad(0,0);st.ex.bb_run_frame();}
+  var pc=centroid(st,pos);if(pc)pos=pc;
+  console.log(t[5]+' stage='+t[0]+' tgt tile=0x'+st.tileAt(t[4],t[5]).toString(16)+
+    ' adjok='+ok+' pen沿='+penAlong.toFixed(1)+' (dx='+penx.toFixed(1)+' dy='+peny.toFixed(1)+')'+
+    ' drift40=('+(pos.x-qx).toFixed(1)+','+(pos.y-qy).toFixed(1)+')');
+});
+console.log('DONE push');
