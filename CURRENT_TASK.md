@@ -285,3 +285,8 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Varying runs in 0x19000-0x1b400: 162 runs. Full 34-byte rows at 0x1a0c0, 0x1a200, 0x1a280, 0x1a3c0, 0x1b0c0, 0x1b3c0. Other rows show short runs (3-15 bytes) at 0x80-spaced positions, consistent with arena rows where only some cells differ per stage. 34 bytes reads as 17 cells times 2 bytes tile plus attr.
 - Landed probe wasm/stage_grid.mjs. Next: confirm row count and pitch plus cell encoding against screenshots, write format doc, then editor path. Items 5-7 (gimmicks, powerups, graphics) still queued behind it.## Push blocked 2026-12-13
 - Commits plus priors pending: no credentials on device. Next session with auth: git push origin master.
+## User 2026-12-13 (verbatim): Yeah that works
+- Standing instruction confirmed: wss relay direction approved. Wire BBNet to prefer wss relay with ws fallback (APK and zip), plus the Cordova cleartext flag, and re-run the two-client round-trip.## Item 3 relay wiring 2026-12-13 (wss preference plus ws fallback, green in preview)
+- BBNet.connect now takes an optional relay (wss) URL, persists it to localStorage bbRelay, prefers it on https pages, and retries once with the swapped ws/wss scheme when the first attempt closes before welcome. Direct ws stays for APK and zip.
+- Lobby UI gains a Relay field (persisted, preloaded). Preview green with no template errors; fallback proven in-page (ws attempt, automatic wss retry, clean false). Two-client live round-trip still waits on a real relay URL.
+- Cordova note landed at wasm/cordova_ws_relay.md: usesCleartextTraffic flag or scoped network-security-config for direct ws, no flag needed with the wss relay. No BB2 Cordova tree exists yet; this stages the requirement.

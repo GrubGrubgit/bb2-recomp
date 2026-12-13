@@ -50,6 +50,7 @@
     lobbyId: null,
     displayName: 'P1',
     serverUrl: 'ws://netplay.retcomm.net:8765',
+    relayUrl: '', // wss relay in front of the ws-only lobby; persisted to localStorage bbRelay
     onLobbyList: null
   };
 
@@ -206,27 +207,59 @@
 
   /* ---- Lobby client (WS_LOBBY JSON protocol) ---- */
 
-  Net.connect = function (url, name) {
+  function swappedScheme(u) {
+    if (u.indexOf('ws://') === 0) return 'wss://' + u.slice(5);
+    if (u.indexOf('wss://') === 0) return 'ws://' + u.slice(6);
+    return null;
+  }
+
+  function tryOne(u, name, resolve, reject, fellBack) {
+    var ws;
+    try { ws = new WebSocket(u); } catch (e) { reject(e); return; }
+    Net.ws = ws;
+    var welcomed = false;
+    status('connecting ' + u + (fellBack ? ' (fallback)' : '') + ' ...');
+    ws.onopen = function () {
+      log('lobby connected');
+      try { ws.send(JSON.stringify({ op: 'hello', display_name: Net.displayName, game_name: GAME_NAME })); } catch (e) {}
+    };
+    ws.onmessage = function (ev) {
+      var msg = null;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg && msg.op === 'welcome') welcomed = true;
+      Net.onServer(msg, resolve);
+    };
+    ws.onerror = function () { status('lobby error'); };
+    ws.onclose = function () {
+      status('lobby closed'); log('lobby closed'); Net.ws = null;
+      if (!welcomed && !fellBack) {
+        var alt = swappedScheme(u);
+        if (alt && alt !== u) {
+          log('retrying alternate transport ' + alt);
+          tryOne(alt, name, resolve, reject, true);
+          return;
+        }
+      }
+      if (!welcomed) { try { resolve(false); } catch (e) {} }
+    };
+    setTimeout(function () { if (!Net.playerId) { try { resolve(false); } catch (e) {} } }, 6000);
+  }
+
+  // connect(url, name, relay): relay (wss) is preferred on https pages;
+  // direct ws stays for APK/zip. One automatic ws<->wss retry on failure.
+  Net.connect = function (url, name, relay) {
+    if (typeof relay === 'string' && relay) {
+      Net.relayUrl = relay;
+      try { localStorage.setItem('bbRelay', relay); } catch (e) {}
+    }
+    if (!Net.relayUrl) { try { Net.relayUrl = localStorage.getItem('bbRelay') || ''; } catch (e) {} }
     if (url) Net.serverUrl = url;
     if (name) Net.displayName = name;
-    return new Promise(function (resolve, reject) {
-      var ws;
-      try { ws = new WebSocket(Net.serverUrl); } catch (e) { reject(e); return; }
-      Net.ws = ws;
-      status('connecting ' + Net.serverUrl + ' ...');
-      ws.onopen = function () {
-        log('lobby connected');
-        try { ws.send(JSON.stringify({ op: 'hello', display_name: Net.displayName, game_name: GAME_NAME })); } catch (e) {}
-      };
-      ws.onmessage = function (ev) {
-        var msg = null;
-        try { msg = JSON.parse(ev.data); } catch (e) { return; }
-        Net.onServer(msg, resolve);
-      };
-      ws.onerror = function () { status('lobby error'); };
-      ws.onclose = function () { status('lobby closed'); log('lobby closed'); Net.ws = null; };
-      setTimeout(function () { if (!Net.playerId) { try { resolve(false); } catch (e) {} } }, 6000);
-    });
+    var primary = Net.serverUrl;
+    try {
+      if (window.location && window.location.protocol === 'https:' && Net.relayUrl) primary = Net.relayUrl;
+    } catch (e) {}
+    return new Promise(function (resolve, reject) { tryOne(primary, name, resolve, reject, false); });
   };
 
   Net.onServer = function (msg, resolve) {
@@ -288,6 +321,7 @@
   function bind() {
     var start = $('netStartBtn'); if (!start || start.dataset.bound) return;
     start.dataset.bound = '1';
+    try { var _r = localStorage.getItem('bbRelay'); if (_r && $('netRelay')) $('netRelay').value = _r; } catch (e) {}
     start.addEventListener('click', function () {
       try {
         var mode = ($('netMode') || {}).value || 'loopback';
@@ -297,7 +331,7 @@
     });
     $('netStopBtn').addEventListener('click', function () { try { BBNet.stopMatch(); } catch (e) {} });
     $('netConnBtn').addEventListener('click', function () {
-      try { BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value); } catch (e) {}
+      try { BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value, ($('netRelay') || {}).value); } catch (e) {}
     });
     $('netListBtn').addEventListener('click', function () { try { BBNet.list(); } catch (e) {} });
     $('netCreateBtn').addEventListener('click', function () { try { BBNet.createLobby('bb2-match', 4); } catch (e) {} });
