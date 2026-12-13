@@ -248,3 +248,5 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Closed loop: title f600 identical across runs, detour-vs-clean match hash identical, bytes restored. Stage-select fb differs only by exit-cursor row, which is stock behavior.
 - Shell: dead overlay wiring removed. menuBtn button plus toggle block plus enable line gone from bb_shell.js and index.html, EX SETUP dev row relabeled Setup menu, node check clean. www wasm synced.
 - Next: Item 3 online play lobby plus rollback wiring on the stable menu and sim.
+## Push blocked 2026-12-12
+- Commit 48a1048 is landed and the tree is clean, but git push origin master fails on this device: no credential helper, no ssh keys, https asks for a username with no terminal. Push was possible in an earlier session, so credentials existed then and are gone now. Next session with auth: git push origin master. Nothing else is pending for Item 2.
