@@ -191,7 +191,7 @@
       <div class="row"><span>Spawn custom:</span><span>row</span><input id="pupRow" size="3" value="7"><span>col</span><input id="pupCol" size="3" value="14"><span>word</span><input id="pupWord" size="6" value="1600"><select id="pupEffect"><option value="bomb">bomb+1 (verified)</option><option value="fire">fire (TBD)</option><option value="speed">speed (TBD)</option></select>
       <button class="bbBtn sm" id="pupSpawnBtn">spawn</button></div>
       <div class="row"><span>Candidate lab:</span><span>addr</span><input id="pupCandAddr" size="6" value="80f1"><span>val</span><input id="pupCandVal" size="4" value="2"><button class="bbBtn sm" id="pupCandReadBtn">read</button><button class="bbBtn sm" id="pupCandWriteBtn">write</button>
-      <button class="bbBtn sm" id="pupClearBtn">clear log</button></div>
+      <button class="bbBtn sm" id="pupClearBtn">clear log</button> <button class="bbBtn sm" id="pupSoakBtn">run soak</button> <code id="pupSoakInfo">park P1, stage 5</code></div>
       <textarea id="pupLog" readonly style="width:100%;max-width:860px;height:80px;font:11px/1.4 monospace;"></textarea>
     </div>
     <div class="devSec">
@@ -372,3 +372,4 @@ self.onclose = function (e) {
 <script src="src/bb_shell.js"></script>
 <script src="src/bb_gfx.js"></script>
 <script src="src/bb_powerups.js"></script>
+<script src="src/bb_soak.js"></script>

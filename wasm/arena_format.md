@@ -161,3 +161,11 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
   baseline + bright<300 + OAM-converge-2f.
 - Full closed-loop east-pocket recipe in CURRENT_TASK.md (item88-102).
   Spur-south corner BANNED (deterministic no-blast killbox, item90/91).
+
+## s6/s7 deltas (item140-161, 2026-12-14)
+- s6 (5,8): virgin 02, N04 S4a W0c E0c. NEVER clearable (all 4 neighbors arm-stopping; P1-dud stage; step-on unreachable). Decorative soft. COM passive unless bomb-press (press = wake, kill +~350f).
+- s7 grid rows 3+11 identical: [40,2a,08,04,02,04,02,04,08,04,02,04,02,04,08,2a,40]. Ring rows4-10 x cols5-13 closed (46/4a/4c/48 + 2e/60/4e/62 corners).
+- s7 warp #3: (11,2)[2a] <-> (11,13)[02], entry-triggered both dirs, 1f (regs-lead-OAM-1f), no fire. Exit standable 800f+.
+- s7 walk: 28/2a floor; ring-top row + interior + ring-bottom(4a) walkable; 04/08/0c/2e/46/60 entered somewhere; solid: 0a, (2,3)-04, (6,3)-08, center-col ((8,9)=6a proven, (5,9)=08 signature, (6,9)/(7,9) untested). staging!=collision per-cell (ROM-gated).
+- 0x40=west proven on s0 too (W120 dx=-32); s0 col-1 collision-walled despite staging-floor.
+- Regs: rx=OAMx, ry=OAMy+8.
