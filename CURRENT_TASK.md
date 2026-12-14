@@ -653,3 +653,39 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   item88-102 logs. East-pocket spur-south corner BANNED (no-blast killbox).
 - Remaining OPEN: per-stage item census (0-4,6,7); s7/s6/s1 singles;
   framework live-play soak (XY-poll collect detect now implementable).
+
+## 2026-12-14 framework v2/v3 + soak ALL PASS (item103-107, shell hook bus)
+- item103 failed x2: (a) probe written from scratch missing boot stanza
+  (malloc+bb_boot; menu trapped signature-mismatch on zeroed ROM) - fixed
+  (rule: always copy the boot stanza); (b) wrap-hooked=false + vram writes
+  "dead" (spawn-word 0000 etc).
+- ROOT (b1): wasm exports are NON-WRITABLE (assign silent-fails sloppy,
+  throws strict-caught). tryWrap could never hook RAW exports - in-page too
+  (shell BB.ex getter returns raw exports). v2 hook order: direct-attempt
+  (verified) -> window.BBFrameHooks bus -> MANUAL (driver calls
+  PUP.afterFrame). Shell gained hook bus (2 guarded lines: BBFrameHooks=[]
+  init + per-frame run after bb_run_frame). bb_gfx has same latent bug
+  (untouched; noted).
+- ROOT (b2): item103's own bgBase captured pre-boot (=99, !g_ppu) - reads hit
+  wrong region. Lesson: lazy base (function, called fresh).
+- item104: pre-boot 99s explained (bb_debug.c: !g_ppu->99); post-boot
+  set/word round-trips exact (sweep item105diag: 0/1/1234/4660/ffff/00ff/
+  1c02 all exact; earlier "4660" scare was decimal display of 0x1234).
+- item106 (virgin census @round-f~400 + mimic): full 13x17 staging+map
+  matches all history (virgin soft = stag 02 + map 1c02). Mimic (staging 00
+  + map 1600): same-tick OK; +1f game RE-RENDERS map from staging
+  (1600->1c00: tile 0/pal 7); stable +10f/+60f. => customs get game-derived
+  art; the staging-00 MARKER is the mechanism. (item104's lone 7170
+  pre-read unexplained vs 1c02 x4 in item106; noted, non-blocking.)
+- item107 v3 soak: ALL PASS (manual + bus paths, spawn/collect/effect/
+  forceRound-replant/stock-mimic). En route fixed REAL ping-pong bug: own
+  collect 08-write flipped gridHash -> false round event -> seen cleared ->
+  replant 00 -> re-collect (80f1 ran 1->11!). Fix: diff-count round detect
+  (>8 cells; own writes 1-2 never trip) + conditional replant (only if
+  staging!=00) + s-claim on custom collect (no stock echo). forceRound()
+  exposed for manual/same-stage cases. watchStock: ANY vanished 00-cell
+  (natural 1600 and derived 1c00 alike).
+- Custom spots round-persistent; same-stage identical rounds may miss auto
+  (scoreboard/fade intermediate usually trips; item108 full-round ride open).
+- OPEN NEXT: item108 (P1-death ride: scoreboard->round2 auto-detect +
+  refill); per-stage P1-bomb census (0-4,6,7); s7/s6/s1 singles; other arts.

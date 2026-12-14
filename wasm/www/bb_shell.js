@@ -359,6 +359,7 @@
             if (BBNet.frame % 2 === 0) { try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {} }
           } catch (e) { for (var q2 = 0; q2 < 5; q2++) ex.bb_set_pad(q2, pads[q2]); ex.bb_run_frame(); }
         } else { for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]); ex.bb_run_frame(); }
+        try { var _fh = window.BBFrameHooks; if (_fh) for (var _k = 0; _k < _fh.length; _k++) _fh[_k](); } catch (_e) {}
         refreshMem();
         acc -= 1000 / 60;
         steps++;
@@ -582,4 +583,5 @@
   devInfo();
   // Live-drive/debug handle (page_eval uses BB.*).
   window.BB = { pads: pads, get running() { return running; }, get rom() { return romBytes; }, get ex() { return ex; }, status: status, log: log };
+    window.BBFrameHooks = window.BBFrameHooks || [];
 })();

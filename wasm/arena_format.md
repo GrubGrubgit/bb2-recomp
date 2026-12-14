@@ -97,6 +97,18 @@ staging evidence, reads-only):
   32 bytes). Other effect ids stay TBD. Stub-smoke + in-page inject green.
 - OPEN: per-stage item census; X-reg; other-type items elsewhere; BLUE warp;
   s7/s6/s1 singles; framework live-play soak.
+
+- Framework v2/v3 (2026-12-14, soak item107 ALL PASS): hook order direct
+  (verified; raw wasm exports are NON-WRITABLE so direct never sticks) ->
+  window.BBFrameHooks bus (shell runs it per frame) -> MANUAL tick
+  (PUP.afterFrame). Spawn writes staging 00 + map word; game re-renders map
+  from staging in ~1f (00-cells render tile-0/pal-7 = 0x1c00-ish, NOT the
+  blast-painted 1600), marker persists; replant only-if-staging!=00 (no
+  render race). Collect writes 08 + 1808 (single-shot; 80f1+1 exactly).
+  Round change = staging diff-count >8 cells (own writes never trip);
+  forceRound() for manual cases. watchStock: any vanished 00-cell.
+  Round-persistent custom spots (refill on round change). Same-stage
+  identical rounds may miss auto-detect (item108: full-round ride open).
 ## Custom graphics (Item 7, probe-proven 2026-12-13, probes gfx_probe-gfx_mapdump)
 
 Battle art lives in PPU VRAM/CGRAM/OAM (mode 1: BG1/BG2 4bpp, BG3 2bpp).
