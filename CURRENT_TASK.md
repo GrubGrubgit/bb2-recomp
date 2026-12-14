@@ -519,3 +519,27 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   closed-loop east-pocket drive (recipe stands); (4) s7/s6/s1 singles via
   closed-loop; (5) other-type items if census finds non-bomb art; (6) framework
   live-play soak. Lab: bb/wasm/item80-85.mjs; logs ~/item80-85.log.
+
+## Item86/87 nav v2 + warp signature (2026-12-14, user: "Alright continue")
+- item86 (1f sampling, s5): row-1 east OPEN from spawn to x=86/oam=86 (60px+,
+  no wall at col2 — grid misread corrected). South from x=86 fully BLOCKED
+  (45f, zero delta); south from x=54 open (item85). Movement is position-
+  dependent (corridors), not bit-gated. bit7 hypothesis DEAD: 200+ samples
+  incl. 40f wall-grind, all values <128, blocked pushing just stalls (Ceast
+  88<->89 1px churn). Masking unnecessary; use raw regs.
+- Regs LEAD OAM ~1-2px in free motion (logic pos vs render pos; e.g. east leg
+  x=54 vs oam=52). Masked (0x7F) west return Dret reached x=0x18 in 51f.
+- item87 warp signature (RED TL->BR, 1f + bright): pre-west regs (56,65) =
+  0x38/0x41, oam 56,55, b=154. W k0: SINGLE-FRAME reg jump to (184,168) =
+  0xB8/0xA8 (absolute exit coords, not bit-flags), OAM lags 1f (56,57, b=135),
+  k1 OAM follows (184,160, b=151). No bright spike at any frame (blast=400+;
+  death=dark/scoreboard). Post-warp rock-stable 18f; W-grind churns 1px
+  against BR west wall (opens EAST only — reconfirmed).
+- WARP DETECTOR (shell): per-frame |Dreg|>16 + bright<300 + OAM converges
+  within 2f = warp (vs death: OAM count drops / scoreboard). Deterministic
+  replay (item85==item87 coords). Enables warp-aware closed-loop routing.
+- OPEN (revised): (1) BLUE TR-step-on via closed-loop east-pocket drive
+  (recipe stands; COM-denial remains, now with COM-OAM-aware placement);
+  (2) per-stage P1-bomb census via closed-loop row-1 routing (s6 0a/0c focus);
+  (3) s7/s6/s1 singles via closed-loop; (4) framework live-play soak
+  (XY-poll collect detect now implementable). Lab: item86/87.mjs + logs.
