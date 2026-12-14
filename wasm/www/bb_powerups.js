@@ -22,14 +22,15 @@
  * tries direct, then window.BBFrameHooks bus (shell runs it per frame), then
  * MANUAL tick mode (driver calls PUP.afterFrame() after each bb_run_frame).
  * Round change = staging diff-count (>8 cells; own writes are 1-2 cells and
- * never trip it; PUP.forceRound() for manual/same-stage cases).
+ * never trip it; PUP.forceRound() for manual/same-stage cases). Stock watch
+ * skips transition storms (>8 simultaneous 00-cells = scoreboard artifact).
  * Custom spots are round-persistent: collected spots replant on round change.
  */
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
   var PUP = {
-    ex: null, wrapped: false, mode: 'none', on: true,
+    ex: null, wrapped: false, mode: 'none', on: true, hold: 0,
     seen: {},            // 'r,c' -> true (collected this round)
     customs: {},         // 'r,c' -> {word, effect, label}
     gridSnap: null,      // 221 staging bytes; big diffs = round change
@@ -181,12 +182,22 @@
       tick++;
       checkRound();
       if (tick % 6 === 0) {
-        var cur = {}, items = scanItems(), i;
-        for (i = 0; i < items.length; i++) cur[items[i].r + ',' + items[i].c] = items[i].map;
-        watchStock(lastItems, cur);
-        lastItems = cur;
-        replantCustoms();
-        checkCustoms();
+        var items = scanItems(), i;
+        if (items.length > 8) {
+          // transition artifact (scoreboard/fade/scratch grids show dozens of
+          // transient 00-cells): ignore this scan AND the next two; do NOT
+          // learn the storm as lastItems (prevents ~200 bogus collect logs).
+          PUP.hold = 2; lastItems = {};
+        } else if (PUP.hold > 0) {
+          PUP.hold--; lastItems = {};
+        } else {
+          var cur = {};
+          for (i = 0; i < items.length; i++) cur[items[i].r + ',' + items[i].c] = items[i].map;
+          watchStock(lastItems, cur);
+          lastItems = cur;
+          replantCustoms();
+          checkCustoms();
+        }
       }
     } catch (e) {}
   }

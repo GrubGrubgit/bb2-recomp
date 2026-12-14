@@ -106,7 +106,7 @@ staging evidence, reads-only):
   blast-painted 1600), marker persists; replant only-if-staging!=00 (no
   render race). Collect writes 08 + 1808 (single-shot; 80f1+1 exactly).
   Round change = staging diff-count >8 cells (own writes never trip);
-  forceRound() for manual cases. watchStock: any vanished 00-cell.
+  forceRound() for manual cases. watchStock: any vanished 00-cell (storm-hold: >8 simultaneous 00s ignored +2 scans).
   Round-persistent custom spots (refill on round change). Same-stage
   identical rounds may miss auto-detect (item108: full-round ride open).
 ## Custom graphics (Item 7, probe-proven 2026-12-13, probes gfx_probe-gfx_mapdump)

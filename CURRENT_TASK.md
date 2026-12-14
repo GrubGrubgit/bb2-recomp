@@ -689,3 +689,13 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   (scoreboard/fade intermediate usually trips; item108 full-round ride open).
 - OPEN NEXT: item108 (P1-death ride: scoreboard->round2 auto-detect +
   refill); per-stage P1-bomb census (0-4,6,7); s7/s6/s1 singles; other arts.
+
+- item108 (full-round ride, P1-death -> scoreboard -> round 2): RIDE ALL PASS
+  x2 (pre/post storm-hold). 5 auto round events (221/101/118/102/120 cells:
+  scoreboard/fade/rebuild all trip diff-count), custom refilled (00), P1 back.
+  Storm lesson: transition grids show ~220 transient 00-cells (staging reused
+  as scratch) -> ~220 bogus 'stock collect' pre-fix; v4 hold (>8 simultaneous
+  00s: ignore scan + next 2, don't learn) kills it (220->2, both legit
+  natural vanishes at (1,2) across the round boundary). watchStock =
+  best-effort log; census is ground truth. Framework CLOSED (pending in-page
+  bus verification at release).
