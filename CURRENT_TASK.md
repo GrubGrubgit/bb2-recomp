@@ -474,3 +474,48 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   live-play round-reset soak for framework.
 - Lab: bb/wasm/item73-79.mjs + bb_powerups.js + pup_smoke.mjs committed;
   logs/shots in session homes (not committed).
+
+## Item 5/6 CONTINUED 2026-12-14 (user: "Ok continue")
+- item80 COM-sapper census: parked-P1 method DEAD. No-wake run (s0): 1500f flat
+  (bright 77, oam 4, diffn=0). Wake-wiggle run (D20+R20): s0 still 1500f flat
+  (bright 109); s1 bright SATURATED 8523 (white stage, metric useless), diffn=0.
+  COM never bombs a parked P1 (needs continuous P1 motion to stay aggro).
+  Killed after s1. Lesson: census needs P1-placed bombs, not COM.
+- item81 X-reg E/W probe (D45+R60/L60/R60 @ spawn s5): R60 fully blocked
+  (x=24 all snaps), L60 gave 1px (24->23->24). X FOUND provisional: 0x2320
+  (+mirror 0x2324) tracked OAM-x exactly on the 1px drift (reg 18->17->18 vs
+  oam 24->23->24). Evidence: exact-delta tracking + adjacent to Y (0x2321) +
+  mirror pair pattern. OAM-72/73 stays ground truth meanwhile.
+- item82 P1 bomb-grid s0 (spawn/D40/R40, 30f holds): A-spawn blast f460 peak 520,
+  diffn=0 (pocket-floor control, P1 survived). B-south: P1 DIED during 40f align
+  park in col-1 corridor (bright 5, oam 2; COM bomb fire while parked). C-leg ran
+  in scoreboard transition (diffn=256 VRAM-unmapped 0000->12xx, oam 128). Fix:
+  shorten align/exposure, row-1-east routing (col-1 is COM highway), or
+  closed-loop (item85). s0-only validation; full 8-stage grid deferred.
+- Menu-time soft census (wram_stageN.bin tile bytes): s0 02=81 0a=12 0c=4;
+  s1 02=65 0a=7 0c=0; s2 02=20 0a=17 0c=13; s3 02=36 0a=5 0c=12;
+  s4 02=63 0a=10 0c=12; s5 02=69 0a=10 0c=7; s6 02=1(!) 0a=13 0c=33;
+  s7 02=30 0a=13 0c=10. s6 has ONE soft: items there (if any) must gate on
+  0a/0c (P1-power1 never broke 0a/0c: 0c fireproof-proven, 0a entry-blocked).
+- item83 XY write test: writes to 0x2320/21/24/25 do NOT stick (Y+40/X+40
+  read back old after 10f/60f). Regs are READ-ONLY engine reflections; no
+  teleport shortcut. Shell trigger-warps still need engine patch (deferred).
+  Note: here 0x2325 read 0x18 while 0x2321 read 0x28 (mirror pattern phase-
+  dependent; item77's 0x2325-mirror held post-walk, not at settle).
+- item85 closed-loop goto via XY reads (s5): east x 24->54 in 24f tracking OAM
+  24->52 1:1; south y 40->65 then warp-adjacent; pressing W stepped onto TL-red
+  -> RED warp #9 (OAM 56,57 -> 184,161 = BR area, no fire). West/north legs
+  timed out post-warp (correct behavior: target was pre-warp frame). CLOSED-LOOP
+  PROVEN for free motion (fixes open-loop slide fragility). bit7 hypothesis:
+  regs 56->184 (+128) with OAM staying = status bit (blocked/push) OR'd into
+  coord; mask 0x7F for nav (184&127=56=OAM-x). Needs 1f-sample confirmation.
+- Framework soak: headless replant/scan soak deferred (stub-smoke + in-page
+  inject already GREEN; logic is simple map-word writes + staging scan). Live-
+  play soak (round-reset replant + XY-poll collect detect) now unblocked via
+  closed-loop nav; queued after census/BLUE.
+- REVISED OPEN (priority): (1) closed-loop nav v2 (warp-aware routing, 0x7F
+  masking, 1f confirm of bit7); (2) per-stage P1-bomb census via closed-loop
+  (spawn-row routing per stage; s6 0a/0c focus); (3) BLUE TR-step-on via
+  closed-loop east-pocket drive (recipe stands); (4) s7/s6/s1 singles via
+  closed-loop; (5) other-type items if census finds non-bomb art; (6) framework
+  live-play soak. Lab: bb/wasm/item80-85.mjs; logs ~/item80-85.log.

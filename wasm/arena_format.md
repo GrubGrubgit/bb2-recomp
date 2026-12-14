@@ -130,3 +130,7 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
   via wrapped bb_run_frame). Verified: node headless proof (inverted floor
   tile repaints odd floor columns; border-bit edits land) + in-page smoke
   (sheets/census/packs/paint/picker/repoint/costume-apply all green).
+
+## 2026-12-14 XY correction (item77/81/83/85)
+- 0x2321 = P1 Y (proven, item77), 0x2320 = P1 X (provisional, item81 1px-track + item85 1:1 free-motion). Mirrors 0x2324/0x2325 (phase-dependent). Lines claiming 0x2320/0x2324 are NOT xy are SUPERSEDED.
+- XY regs are READ-ONLY (item83 writes do not stick). Shell trigger-warps need engine patch (deferred); shell uses XY-poll + OAM-72/73 for detect/nav (closed-loop proven item85; mask 0x7F, bit7=status hypothesis).
