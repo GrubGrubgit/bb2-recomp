@@ -134,3 +134,18 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
 ## 2026-12-14 XY correction (item77/81/83/85)
 - 0x2321 = P1 Y (proven, item77), 0x2320 = P1 X (provisional, item81 1px-track + item85 1:1 free-motion). Mirrors 0x2324/0x2325 (phase-dependent). Lines claiming 0x2320/0x2324 are NOT xy are SUPERSEDED.
 - XY regs are READ-ONLY (item83 writes do not stick). Shell trigger-warps need engine patch (deferred); shell uses XY-poll + OAM-72/73 for detect/nav (closed-loop proven item85; mask 0x7F, bit7=status hypothesis).
+
+## 2026-12-14 BLUE CLOSED (item100/102; supersedes "UNPROVEN" above)
+- BLUE pair TR (3,12) tile 0x2a <-> BL (9,4) tile 0x2a (pal 0x18): BIDIRECTIONAL,
+  both directions probe-proven with 1f reg-jump + OAM-follow + no-blast.
+  FWD: reg (190,72)->(56,168) one N-step onto TR, OAM (190,64)->(56,160) ~1f
+  lag, bright ~163. REV: leave W, re-enter E onto BL, reg ->(185,72), OAM
+  ->(185,64), bright ~173. Exit cells: BL center (55,163), TR center (192,50).
+  No fire, timer continuous, deterministic across runs. COM stuck/passive.
+- Warp mechanics (both pairs): enter-triggered (not occupancy — standing 400f+
+  on exit does NOT retrigger); exit immunity window exists (RED <30f; BLUE TBD
+  but re-enter works after leaving); regs jump instantly (logic pos), OAM
+  converges over ~1-9f (render interp). Detector: per-step |Dreg|>16 + fresh
+  baseline + bright<300 + OAM-converge-2f.
+- Full closed-loop east-pocket recipe in CURRENT_TASK.md (item88-102).
+  Spur-south corner BANNED (deterministic no-blast killbox, item90/91).

@@ -615,3 +615,41 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   C=collected, .=cleared floor, X=destroyed-uncollected. Count=3. COM stuck
   (216,192) all runs (deterministic trap in (10-11,13) pocket). Next: bomb7
   @(5,12) floor -> N(4,12)/W(5,11) arms -> col12 north -> TR-blue (3,12).
+
+## Item99-102 BLUE CLOSED (both directions, 1f precision)
+- item99 (bomb7 @(5,12) floor): pre 03, post-press 02, fuse peak 1029,
+  diffn=3: 236 (4,12) 1c02->1808 floor + 267 (5,11) 1c02->1622 variant +
+  300 (6,12) 1c02->1628 variant. NO items (all direct-to-floor). New
+  floor-art variants 1622/1628 (tile 0x22/0x28, pal 0x16). (7,12) live-hard
+  confirmed. (4,12) OPEN — BLUE approach ready.
+- item100 BLUE FWD PROOF TR(3,12)->BL(9,4): approach col12 to (191,64),
+  verified (3,12) tile 0x2a/map 0x182a. OAM (190,64)->(56,160), regs post
+  (56,168), bright ~135-181 (no blast). Exit = BL (9,4) center (55,163).
+  LIMIT: warp fired on the single uapproach N-step (no detector there).
+  Tail wigE "re-warp" = STALE-BASELINE FALSE POSITIVE (bug, no jump).
+- item101 (reverse attempt): nofwd — atblue regs ALREADY (56,168): forward
+  warp fires on approach entry step, before any 2nd-loop detector. Confirmed
+  entry-step firing. Rerun as item102, fix as note below.
+- item102 BLUE BIDIRECTIONAL (filed as item102.mjs, log tail says item101):
+  single instrumented approach loop catches FWD-WARP zk0: reg (190,72)->
+  (56,168) ONE N-step, OAM still (190,64), b=163 (no blast). atBL settle
+  (56,160). Reverse: W25 leave (p1 25,160), E re-enter: REV-WARP ek19
+  p1=(48,160) b=173 (no blast), final regs (185,72) OAM (185,64) = TR cell.
+  BLUE PAIR CLOSED: TR(3,12) 0x2a <-> BL(9,4) 0x2a, both directions, no fire,
+  timer continuous, deterministic. COM stuck (216,192) all runs.
+- Detector hygiene (hard lessons): (a) put the jump detector IN the entry
+  loop — never assume which step fires; (b) FRESH baseline per step; never
+  reuse baselines across movement legs (item100 wigE false positive);
+  (c) regs jump instantly (logic), OAM converges ~1-9f (render interp) —
+  OAM-only detection is coarse; (d) bright<300 + OAM-converge-2f separates
+  warp (no fire) from blast (400-2500) and death (dark + parked OAM).
+- BLUE recipe (closed-loop, deterministic, COM-passive): RED-enter (E to
+  x>=x0+30, S to y>=y0+25, W to warp, detect) -> E to x>=225 (spur, 120f cap,
+  expect stall ~217) -> N climb (stall ~(8,13)) -> bomb1 (expect (7,14)
+  item) -> escape S -> fuse -> col14 N collect (7,14) -> N row5 -> W (5,13)
+  [or bomb from (5,14)] -> bomb2/3/4 W-chain -> collect (5,14) -> (5,13)
+  floor -> (5,12) item (collect N-corrected y<=90!) -> bomb6/7 -> (4,12)/(5,11)
+  /(6,12) floors -> N col12 -> TR-blue step-on (detect) -> BL exit. Full chain
+  item88-102 logs. East-pocket spur-south corner BANNED (no-blast killbox).
+- Remaining OPEN: per-stage item census (0-4,6,7); s7/s6/s1 singles;
+  framework live-play soak (XY-poll collect detect now implementable).
