@@ -543,3 +543,75 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   (2) per-stage P1-bomb census via closed-loop row-1 routing (s6 0a/0c focus);
   (3) s7/s6/s1 singles via closed-loop; (4) framework live-play soak
   (XY-poll collect detect now implementable). Lab: item86/87.mjs + logs.
+
+## Item92-94 east-pocket conquest (2026-12-14, user: "Continue")
+- item88 BLUE v1: RED-enter/warp-detect OK, E-spur OK, N-climb from spur fully
+  BLOCKED (220f, zero delta — spur-north wall). Bomb1 placed at spur, escape-S
+  failed (P1 sat on bomb, SURVIVED), fuse peak 396, mapdiff n=1: word 395
+  1c02->1600 = NEW FIXED ITEM (9,11) (00 + 1600 agree). COM static (216,192)
+  all run (passive/stuck — denial moot this geometry). Root cause of climb
+  fail: closed-loop E stopped at x>=200 (ON warp cell (9,12)! stood 400f+ with
+  NO rewarp — warp is enter-triggered, not occupancy). Cage40 true spur is
+  x~229/col14. v2 drives E to x>=225.
+- item89 (9,11) collect attempt: postfuse confirms 00/1600 + 80f1=01; D60 south
+  leg from spur LETHAL — P1 died into border corner (11,13): b=27 dark, OAM
+  parked, round effectively over. Cause blind (open-loop leg).
+- item90/91 forensics: death between D45-D50 of south leg, deterministic
+  across 89/90/91 (same frame). item91 1f: D40-w2 alive (n=4, b~151); w3 P1
+  logic parks (255,224), sprite frozen; w8 P1 sprite parks, w9 logic+sprite
+  reappear at corner (216,200/192), COM parked (255,224), n=2, fade b 47->27;
+  tail+60 stable b=79, 00n=1 (NO round reset). No blast/flash at 1f resolution:
+  NOT bomb fire, NOT warp (OAM never converges; bright fades). Spur-south
+  corner is a no-blast killbox (G-Bomber timed drop prime suspect; COM script
+  secondary). ROUTE BANNED. (9,11) must be collected from the NORTH conquest.
+- item92 v2 (corrected spur x>=225, but E stalled x=217 after 120f cap — east
+  from BR partially blocked; took x=217): climb N moved 1 cell (217,160 ->
+  216,144 = (8,13)-area) then wall 260f. Bomb1 @stall, escape S to (216,192),
+  SURVIVED. Fuse peak 498, mapdiff n=1: word 334 1c02->1600 = (7,14) FRESH ITEM
+  (00 agree). Cage40 geometry recovered: bomb @~(8,14), N-arm clears (7,14).
+  (7,14) fixed item replicated from new bomb position (deterministic map).
+- item93 (7,14) collect via col14: postfuse 00/1600 + 80f1=01; E20 col14, N80
+  climb (col14 rows 7-10 open), N20 onto (7,14): st 00->08, map 1600->1808,
+  80f1 01->02 (6th EXTRA-BOMB confirm, new route). COM stuck all run.
+- item94 bomb2: N120 from collect cell fully BLOCKED (col13 north = (6,13)
+  04-hard — wrong column, collect cell is col13 not col14); W20 1px grind;
+  bomb2 @~(7,14) straddle, escape E+D to (216,192) SURVIVED. Fuse peak 786,
+  diffn=2: 302 (6,14) 1c02->1808 + 333 (7,13) 1c02->180c (N+W arms of (7,14)).
+  NO item. 80f1 stayed 02 (NO decrement — placement/decrement anomaly; see
+  item95). Open cells now: col14 rows 7-10, (7,13), (6,14).
+- Art note: (9,11) and (7,14) share map word 1600 (tile 0/pal 5) => same art
+  (bomb icon) => same effect (EXTRA BOMB, high confidence); (9,11) stepping
+  unobserved (route banned, collect from north conquest pending).
+
+## Item95-98 BLUE chain westward (2026-12-14, user: "Continue" x2)
+- item95 (placement/decrement + bomb3): time-resolved 80f1 reads prove the
+  FULL cycle: collect 02 -> press 01 (post-press+0) -> post-fuse 02 (REFILL
+  after detonation; stock mechanic, not anomaly). RESOLUTION: item94's bomb2
+  (02 pre, 02 end) was REAL (02->01->02), diffn=2 consistent with (7,14)
+  placement (N(6,14)+W(7,13) arms). No G-Bomber needed. Correction appended
+  to item94 note. Bomb3 @(6,13/14) straddle snapped (6,14): diffn=1 word 270
+  (5,14) 1c02->1600 = THIRD fixed item (fresh). nav: N col13 (38f to row8),
+  E blocked (60f cap, stayed x=216), N to row6 (y<=110 OK), settle, press.
+  COM stuck all run.
+- item96 (collect (5,14) + bomb4): collect st 00->08, map 1600->1808, 80f1
+  02->03 (EXTRA BOMB stacks to 3; 7th confirm). East blocked col13->14 at
+  row6 (stayed x=216); monto N13 reached y=92, collected (snap ~5px radius).
+  Bomb4 @(5,14)?: pre 03, post-press 02, escape S, fuse peak 741, diffn=1
+  word 269 (5,13) 1c02->180c FLOOR (no item). Final 03 (refill x2).
+- item97 (bomb5): W5 onto (5,13) floor OK (p1 210,96 -> 208,96); pre 03,
+  post-press 02, escape E+S, fuse peak 907, diffn=1 word 268 (5,12)
+  1c02->1600 = FOURTH fixed item (fresh, 00+1600 agree). Final 03 (refill).
+  West leg complete. Art = same 1600 word => bomb icon => EXTRA BOMB (high
+  confidence); stepping unobserved yet.
+- item98 (collect (5,12) + bomb6): MISSED collect — stopped y=96 (8px south
+  of center 87.6; snap radius ~5px: item96 y=91 collected, item98 y=96 did
+  not). Bomb6 placed adjacent, blast DESTROYED the item (268: 1600->1808
+  floor). 00=[-] 1600=[-] final 03. LESSON: after W leg always N-correct to
+  y<=90 + per-frame 00-check before pressing (added to item99). (5,12) now
+  floor (walkable — all BLUE path needs). Geometry note: bomb6 diffn=1 ONLY
+  268 despite virgin (5,11)/(4,12)/(7,12) neighbors => (7,12) likely
+  live-hard (staging-02 lies, known phenomenon); S-arm unfired.
+- Chain status: (7,14)C (7,13). (6,14). (5,14)C (5,13). (5,12)XFloor.
+  C=collected, .=cleared floor, X=destroyed-uncollected. Count=3. COM stuck
+  (216,192) all runs (deterministic trap in (10-11,13) pocket). Next: bomb7
+  @(5,12) floor -> N(4,12)/W(5,11) arms -> col12 north -> TR-blue (3,12).
