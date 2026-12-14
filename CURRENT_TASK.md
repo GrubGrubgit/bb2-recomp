@@ -713,3 +713,21 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - item124 natural-stage (NO 0x1ccd override): menu sched lands on STAGE 0 (virgin grid matches s0 bytes, corner spawn 24,32). So s0 runs = clean no-op; s5-works vs rest-dud is real stage-gating, not yank dirt.
 - OPEN CURIOSITY (non-blocking): late-watch P1 teleports on s1/s3 (~f300, flat bright, COM->255,224 offscreen) - not round transition (no b excursion), not warp-proven. G-Bomber-carry suspect (supports GB-ON in these runs). Needs ascii catch.
 - OPEN NEXT: item125 s0 phantom-collect (step onto (4,2) -> 00->08 + 80f1+1?); item126 s1 dud + ascii (universal poof vs s0-specific?); COM-sapper census for non-s5 stages (deferred, expensive); s6 (5,8); s7 rings; framework soak.
+## Item125-139 phantom/collect/facing/pickup-gating CLOSEOUT (2026-12-14, user Continue)
+- item125 (collect v1): CONV f140 (3rd lock) but S-drive 60f zero-move + teleport s80 (COM kill) => VOID. Could not separate solid-vs-corpse.
+- TELEPORT SOLVED (item126 s1 + ascii): f300 P1 vanishes from spawn (OAM->(11,13) area, sprite gone), f370-390 fade (b 500->433->96->0) = round end. = COM KILL at round-f~550-800 (clock varies with P1 timeline; earlier 550-600 estimate refined). All prior teleports (s0/s1/s3) = COM kills. COM parked-readings = passive window only.
+- item127 (press at spawn round-f0): NOCONV in 250f. item128 (s0 NO-press +700f): NOTHING (42 stays 02). => press NECESSARY.
+- item129 (intro-press audit): post-press 80f1=00 IMMEDIATELY (press NOT ignored), refill +150f, NO conv through +700f, death ~f650. => early-round fizzle converts nothing.
+- item130 (press at spawn round-f250): NOCONV. item131 (S-then-N back to (2,2), press): NOCONV at (4,2). => movement does not gate; press-CELL matters.
+- item132 ((2,2)-press neighbor watch): NORTH (1,2) converts (flicker 04->00->02->00->restore-virgin-0a), (3,2) quiet. South-neighbor rule DEAD.
+- item133 ((3,2)-press + 2f N-tap): (2,2) flickers f30-100 then restores 08; (4,2) LOCKS f140+ stable. Tap changed nothing.
+- item134 ((2,2)-press + 2f S-tap): (1,2) flicker+restore, (3,2) quiet. Taps never flip facing.
+- LAST-MOVE RULE (operational, position/facing confounded in pocket): conversion hits cell beyond last sustained move (default N); LOCKS iff virgin-soft (02), else animates+restores (0a-08). Recipe: press at (3,2) after D-arrival => (4,2) locks (5/5 + item133).
+- item135 (locked-phantom collect, alive-verified): S-grind into (4,2)-00 for 250f ZERO movement (steady OAM, flat b, COM parked), death s55-60 => PHANTOM UNWALKABLE. res=VOID-by-death but blocked-while-alive proven.
+- TWO-CHANNEL MODEL: collision = ROM base + blast-clear events (staging writes inert, cage4/18); staging = render source + pickup marker. 00 byte is collision-solid; cleared-cell+00 walkable (s5). Phantom sits on uncleared collision => solid forever.
+- item136 ((3,1)-floor mimic): map 1820->1800 game-derived; W-drive zero move (0x40-west UNVERIFIED on s0, or (3,1) collision-wall). Inconclusive.
+- item137 ((5,2)-corridor mimic): P1 reaches (4,2) then stalls 130f at (5,2)-00 (virgin passable per item116) => 00-write blocked entry. Supports 00-solid.
+- item138 ((4,2)-00 mimic, corridor-open): P1 ENTERS (4,2), NO FLIP (00 stays, map 1800 stays, 80f1 stays). s0 pickup routine DEAD for mimics.
+- item139 (s5 PURE mimic, zero blasts): mimic (3,2)-00 virgin-08, P1 ENTERS, NO FLIP. => pickup is CONTEXT-GATED everywhere (needs game drop context), NOT stage-gated. Framework polled-claim (s-claim, item107) is THE custom collect path (already implemented). Customs viable all stages on collision-walkable cells.
+- PHANTOM FINAL: game-made 00 on uncleared collision = renders item art, solid, uncollectible (overlap-grind item135 fired nothing; blast would destroy per item98). Stage lore; no framework use. Census closed: s5 = sole P1-detonation stage (COM/G-Bomber drops elsewhere untested).
+- OPEN (deferred): s6 (5,8) COM-only cell; s7 ring singles (need COM clears); framework live-play soak at release; 0x40-west bit verify on s0 (trivial).
