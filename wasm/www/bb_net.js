@@ -51,7 +51,7 @@
     displayName: 'P1',
     serverUrl: 'ws://netplay.retcomm.net:8765',
     relayUrl: '', // wss relay in front of the ws-only lobby; persisted to localStorage bbRelay
-    transport: 'direct', // direct | perchance | webrtc (zero user server; rollback core shared)
+    transport: 'direct', // direct | perchance | webrtc | peer (zero user server; rollback core shared)
     onLobbyList: null
   };
 
@@ -453,6 +453,11 @@
         any = true;
       }
     } catch (e) {}
+    try {
+      var Ow2 = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
+      Ow2[Net.mySeat] = pad || 0;
+      if (Net.peerSend && Net.peerSend(frame, Ow2) > 0) any = true;
+    } catch (e) {}
     return any;
   };
 
@@ -536,12 +541,13 @@
         BBNet.transport = t;
         if (t === 'perchance') { BBNet.perchanceConnect(); return; }
         if (t === 'webrtc') { try { var st = $('netStatus'); if (st) st.textContent = 'webrtc: make offer code, exchange, then start match'; } catch (e) {} return; }
+        if (t === 'peer') { BBNet.peerJoin((($('netLobby') || {}).value) || 'match'); return; }
         BBNet.connect(($('netServer') || {}).value, ($('netName') || {}).value, ($('netRelay') || {}).value);
       } catch (e) {}
     });
     $('netListBtn').addEventListener('click', function () { try { BBNet.list(); } catch (e) {} });
-    $('netCreateBtn').addEventListener('click', function () { try { BBNet.createLobby('bb2-match', 4); } catch (e) {} });
-    $('netJoinBtn').addEventListener('click', function () { try { BBNet.joinLobby(($('netLobby') || {}).value); } catch (e) {} });
+    $('netCreateBtn').addEventListener('click', function () { try { if (BBNet.transport === 'peer') BBNet.peerHost((($('netLobby') || {}).value) || 'match'); else BBNet.createLobby('bb2-match', 4); } catch (e) {} });
+    $('netJoinBtn').addEventListener('click', function () { try { if (BBNet.transport === 'peer') BBNet.peerJoin(($('netLobby') || {}).value); else BBNet.joinLobby(($('netLobby') || {}).value); } catch (e) {} });
     $('netLaunchBtn').addEventListener('click', function () { try { BBNet.launch(); } catch (e) {} });
     (function () {
       var ob = $('netRtcOfferBtn'), ab = $('netRtcAnswerBtn'), fb = $('netRtcFinalBtn'), code = $('netRtcCode');
@@ -565,4 +571,92 @@
   }
   if (document.readyState !== 'loading') bind();
   else document.addEventListener('DOMContentLoaded', bind);
+})();
+
+// Free-cloud P2P transport (PeerJS cloud, zero user server).
+// Host: peerHost(lobby) claims bb2-<lobby>-host. Guest: peerJoin(lobby) dials it.
+// 2P v1 (host = seat 0, guest = seat 1). Inputs ride as {f,p} like webrtc.
+(function () {
+  if (!window.BBNet) return;
+  var Net = window.BBNet;
+  if (Net.peerHost) return;
+  Net.peerConns = {};
+  Net.peerLobby = null;
+  function peerLog(m) { try { if (Net.log) Net.log(m); } catch (e) {} }
+  function peerStatus(m) { try { var el = document.getElementById('netStatus'); if (el) el.textContent = m; } catch (e) {} }
+  function cleanLobby(s) { return String(s || 'match').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'match'; }
+  Net.peerCtor = function () {
+    if (Net._peerCtor) return Promise.resolve(Net._peerCtor);
+    return import('https://esm.sh/peerjs@1.5.4').then(function (mod) {
+      var P = mod.Peer || mod.default;
+      if (!P) throw new Error('peerjs ctor missing');
+      Net._peerCtor = P;
+      return P;
+    });
+  };
+  function regConn(id, conn) {
+    Net.peerConns[id] = conn;
+    conn.on('data', function (d) {
+      try {
+        if (typeof d === 'string' && d.indexOf('in:') === 0) Net.onSignal({ text: d });
+        else if (d && typeof d.f === 'number') Net.onRtcInput(d);
+      } catch (e) {}
+    });
+    conn.on('close', function () { try { delete Net.peerConns[id]; } catch (e2) {} peerStatus('peer left'); });
+    conn.on('error', function () { try { delete Net.peerConns[id]; } catch (e3) {} });
+  }
+  Net.peerHost = function (lobby, seat) {
+    var lob = cleanLobby(lobby);
+    return Net.peerCtor().then(function (P) {
+      return new Promise(function (res, rej) {
+        var peer;
+        try { peer = new P('bb2-' + lob + '-host'); } catch (e) { rej(e); return; }
+        var to = setTimeout(function () { rej(new Error('peer-host-timeout')); }, 25000);
+        peer.on('open', function (pid) {
+          clearTimeout(to);
+          Net.peer = peer; Net.peerId = pid; Net.peerLobby = lob;
+          Net.mySeat = seat || 0; Net.autoSeats2P();
+          peer.on('connection', function (c) { regConn(c.peer, c); peerStatus('peer joined'); });
+          peerStatus('peer host ready: ' + lob);
+          peerLog('peer host ' + pid);
+          res(pid);
+        });
+        peer.on('error', function (e) { clearTimeout(to); peerStatus('peer host failed'); rej(e); });
+      });
+    });
+  };
+  Net.peerJoin = function (lobby, seat) {
+    var lob = cleanLobby(lobby);
+    return Net.peerCtor().then(function (P) {
+      return new Promise(function (res, rej) {
+        var peer;
+        try { peer = new P(); } catch (e4) { rej(e4); return; }
+        var to2 = setTimeout(function () { rej(new Error('peer-join-timeout')); }, 30000);
+        peer.on('open', function (pid2) {
+          Net.peer = peer; Net.peerId = pid2; Net.peerLobby = lob;
+          Net.mySeat = (seat === undefined) ? 1 : seat; Net.autoSeats2P();
+          var conn = peer.connect('bb2-' + lob + '-host', { reliable: true });
+          conn.on('open', function () {
+            clearTimeout(to2);
+            regConn('bb2-' + lob + '-host', conn);
+            peerStatus('peer joined ' + lob);
+            peerLog('peer guest joined ' + lob);
+            res(lob);
+          });
+          conn.on('error', function (e5) { clearTimeout(to2); peerStatus('peer join failed'); rej(e5); });
+        });
+        peer.on('error', function (e6) { clearTimeout(to2); rej(e6); });
+      });
+    });
+  };
+  Net.peerSend = function (frame, pads) {
+    var n = 0;
+    for (var id in Net.peerConns) {
+      try {
+        var c = Net.peerConns[id];
+        if (c && c.open) { c.send({ f: frame, p: pads }); n++; }
+      } catch (e7) {}
+    }
+    return n;
+  };
 })();

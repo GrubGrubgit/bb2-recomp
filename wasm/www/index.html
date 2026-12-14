@@ -122,7 +122,7 @@
     <div class="devSec">
       <h3>Netplay (rollback, battle mode)</h3>
       <div class="row"><span>Status:</span><code id="netStatus">net idle</code></div>
-      <div class="row"><span>Transport:</span><select id="netTransport"><option value="direct">direct ws (zip/APK)</option><option value="perchance">perchance server (this page on perchance.org)</option><option value="webrtc">webrtc p2p manual code (github https)</option></select> <button class="bbBtn sm" id="netRtcOfferBtn">make offer code</button><button class="bbBtn sm" id="netRtcAnswerBtn">accept offer</button><button class="bbBtn sm" id="netRtcFinalBtn">accept answer</button></div>
+      <div class="row"><span>Transport:</span><select id="netTransport"><option value="direct">direct ws (zip/APK)</option><option value="perchance">perchance server (this page on perchance.org)</option><option value="webrtc">webrtc p2p manual code (github https)</option>      <option value="peer">peerjs cloud p2p (free, no server)</option></select> <button class="bbBtn sm" id="netRtcOfferBtn">make offer code</button><button class="bbBtn sm" id="netRtcAnswerBtn">accept offer</button><button class="bbBtn sm" id="netRtcFinalBtn">accept answer</button></div>
       <div class="row"><span>Mode:</span><select id="netMode"><option value="loopback">loopback (offline test)</option><option value="lobby">lobby (online)</option></select>
       <span>Seat:</span><select id="netSeat"><option value="0">P1</option><option value="1">P2</option><option value="2">P3</option><option value="3">P4</option></select>
       <button class="bbBtn sm" id="netStartBtn">start match</button>
