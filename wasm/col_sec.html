@@ -1,0 +1,10 @@
+    <div class="devSec">
+      <h3>Collision packs (WRAM wall table)</h3>
+      <div class="hint">Probe-proven (route-b, stage 5): movement collision reads the WRAM word table <code>0x1C180</code> (13x17 words, stride <code>0x80</code>) via <code>LDA $7FC000,X</code>. Values: <code>0x0000</code> open, <code>0x0050</code> open-special, <code>0x00C2/00C5/00C6</code> solid (exotics <code>0007/0008/000e/0012-1c/0014/0019-1c/002a/004x</code> preserved opaque). Packs are deltas; the reconciler writes a cell only while it holds its stock base value (round-safe, blast-safe: destruction stands).</div>
+      <div class="row"><span>Pack JSON:</span></div>
+      <div class="row"><textarea id="colPackJson" readonly style="width:100%;max-width:860px;height:64px;font:11px/1.4 monospace;"></textarea></div>
+      <div class="row"><button class="bbBtn sm" id="colApplyBtn">stage + apply pack</button>
+      <button class="bbBtn sm" id="colReadBtn">read live row 0</button>
+      <button class="bbBtn sm" id="colClearBtn">clear staged</button></div>
+      <textarea id="colLog" readonly style="width:100%;max-width:860px;height:80px;font:11px/1.4 monospace;"></textarea>
+    </div>

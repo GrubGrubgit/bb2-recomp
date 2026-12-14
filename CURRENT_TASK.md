@@ -756,3 +756,75 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - (3) shell save-state buttons: Net.saveState/loadState (same guarded-dump exports, dedicated slot) + Dev "save state"/"load state" buttons.
 - (4) hashed desync-detect in match flow: sampled FNV-1a (4 bytes per 16B stride + length, in-bounds only, ~2.9ms) over the ring-blanked prefix; Net.frameHash/hashVerify/onRemoteHash + Net.hashes/Net.desyncs + Dev desync counter; hash piggybacked every Net.hashEvery=30 frames on all transports (ws "in:f:p:h", webrtc/peer {f,p,h}); onRtcInput now ALSO drives onRemoteInputs (resim) so webrtc/peer mispredicts actually re-simulate (was queue-only). FUNC PASS headless (boot rc=0, need=1305121, frameHash/hashVerify/saveState/loadState/mispredict+resim/desync-compare/bench).
 - Files: wasm/www/bb_net.js + wasm/www/index.html only. Smoke (stub-DOM) + func (real wasm+ROM) GREEN. Commit follows.
+
+## 2026-12-14 collision route-b START (user: "Alright continue" -> next queued item: collision read-tracing; launcher still needs explicit go)
+- Target: close the render-only gap (Item 4 as-built renders staging edits but collision is ROM-side/immutable).
+- Route (b): ROM-read tracing at the debug layer, push walls in-match, diff consulted bytes, then per-stage custom collision JSON packs applied pre-entry to the in-memory ROM copy (shell-side, no ROM redistribution).
+- Facts: gen banks are 446B stubs -> ALL guest code runs on interp (interp_bridge _interp_run_core); every guest data+opcode read funnels bridge_bus_read -> cpu_read8 (FUSED path defaults 0, not in CFLAGS). cpu_read8 is non-static in cpu_state.c. mod_hook is PC-hooks only (needs generated tables) -> not a read tap.
+- Design (no runner/gen edits): new OUR file bb/wasm/bb_romtrace.c defines wrapper `cpu_read8` (taps, then calls real); build_wasm.sh compiles ONLY cpu_state.c with -Dcpu_read8=bb_real_cpu_read8 (definition renamed, all other call sites still link `cpu_read8` -> wrapper). Wrapper maps bus->file offset via cart_getRomPtr (HiROM-aware, no hand mapping) into a 4K-bin x 256 histogram (4096x u32 = 16KB) gated on tracing window [lo,hi). Exports: bb_romtrace_start/stop/bin/total/clear. Disabled = one branch (ships safe in-page).
+- Steps: (1) implement + build, (2) headless probe stage5 push-vs-idle diff (crib item-era menu sched), (3) narrow to spiking bins -> read ROM bytes via new bb_dbg_rom_byte -> identify collision data/code, (4) verify by in-memory ROM-image patch headless-only (never committed), (5) JSON pack format + shell pre-entry apply.
+
+## 2026-12-14 collision route-b v8 wlog (session sess-20261212-105310-e204)
+- Verbatim user context: "Alright continue" -> next queued item collision read-tracing; launcher still needs explicit go; collision must-close.
+- Plan: (1) add bb_wlog_* ordered ring (8192 off/val/kind) + rebuild green, (2) v8 dumps N/E/idle over ROM [0x50000,0x51000) + WRAM [0x5B00,0x5D00), (3) disasm + bank/addr extension to separate code vs data, (4) targeted byte patches headless-only, (5) JSON pack + shell pre-entry apply, (6) commit+push clean.
+- v8 results: idle ROM reads in window = ZERO (kind0 none, len 1820 all WRAM 1/2). N-push 20f: pos 24,40->24,24, len 3648, ROM 512 addrs x2 (0x50000-0x5027F) + 256 x1 (0x50300-0x503FF). E-push 20f: 37,40->61,40, len 3108, ROM 512 x2 + 256 x1 (ranges offset, e.g. 0x50180-... then 0x50380-0x503FF/0x50680-0x506FF). SEQ shows interleaved sweeps: N: [50000-5003F]+[50200-5023F]+[50040-5007F]+[50240-...]; E: [501C0-501FF]+[503C0-503FF]+[50180-501BF]+[50380-...]. Each byte x2 over 20f suggests full-region sweep twice, not per-frame indexed lookup.
+- Values (N: 50000-5002F mostly 00 with 0E=C 0F=F 1F=C 2E=20 2F=E0 3F=20; 50200+=30 1F 60 3F E0...; E: 501C0=38 1F 1E 0F 07 08...) look like tables/sprite/code bytes, not ASCII. dis_hot sweep 50000-50400 with M/X=1 start gives 47 LONG-mode hits (likely misaligned; start is mid-stream).
+- Open: code-vs-data undecided (opcode fetch vs LONG data read both funnel cpu_read8). Next: extend wlog with bank+addr per entry, rerun N/E, then patch-and-observe single bytes.
+- Builds: out/bb2.wasm 695277 with bb_wlog_* exports confirmed (bb_wlog_start/stop/clear/len/off/val/kind).
+
+## 2026-12-14 collision route-b v9/v10 verdict: C5 sweeps are MVN sprite copies, NOT collision
+- probe10 (PC-tagged wlog, 2f): fetch_match=0/200 on BOTH legs. Every C5 read's PC = C0:9F2A constant (e.g. c500c0 pc=c09f2a, c50440 pc=c09f2a). These are DATA reads under one opcode, not code fetches.
+- ROM bytes at file 0x9F2A: 54 7E C5 AB = MVN src=C5 dst=7E. Confirmed: block-move of direction-specific sprite/animation data C5 -> WRAM 7E. 4f windows = 256 reads = 4 chunks x 64B (N: C5:00C0/02C0/0080/0280; E: C5:0440/0640/0400/0600).
+- Consequence: 0x50000 page zeroing effects (N flicker, E identical) are VISUAL (anim frames), not collision. 0x20300 tiny region remains the only ROM-read move-only candidate (regs check still open). Collision logic is in C0 code (hot 0xAB00-0xB300 regions) operating on WRAM movement struct 5Bxx/5Cxx.
+- Next: probe11 PC-hunt on WRAM [0x5A00,0x5E00) N-blocked vs E-free (running): distinct PCs = movement/collision code addresses; then anchored disasm + single-byte patch tests.
+
+## 2026-12-14 collision route-b BREAKTHROUGH: wall table is WRAM $7F:C000 (off 0x1C000)
+- probe11 PC-hunt (WRAM [5A00,5E00), 20f): N-blocked NPC=66 vs E-free NPC=58. Shared core (c0a915 x240, c10612 x160, c0a5f4/c0c05a-cluster x80). N-only: C0B8xx-B9xx cluster (c0b90a/c0b910 x90, c0b92f x50...). E-only: C0AExx-AFxx + C0BBxx-BCxx (c0ae99/c0aea9/c0af35/c0bbd5... x40). Direction-specific wall-check routines confirmed.
+- Anchored decode: N c0b819 = LDA 7E5BFA + ADC #F9 (y-7) + JSL C0BFE2 + TAX + CMP #C2...; E c0ae99 = LDA 7E5BF8 + ADC #07 (x+7) + JSL C0BFE2 + TAX + CMP #C2. Shared C0BFE2 = tile-index math (AND F0/ASL/TAX/AND 7F) then JSL C0C055; C0C055 writes the 5C2C-struct.
+- Manual hexdump decode at 00C017: BF 00 C0 7F = LDA LONG $7FC000,X. Wall table = WRAM bank 7F offset C000 (flat off 0x1C000), indexed by computed tile index. (Decoder drift after TAX was M=0 16-bit: AND #007F / CMP #0040 / BCC.)
+- probe12 running: dumps WRAM 0x1C000-0x1C300 + staging 0x1A0C0 grid for comparison. Next: overwrite 0x1C000 bytes headless (bb_dbg_wram_set) + push = pass-through proves collision; then JSON pack + shell pre-entry apply; commit+push.
+
+## 2026-12-14 collision route-b MAP FOUND: WRAM 13x17 wall words @0x1C180 stride 0x80
+- probe13 word-dump: 13 rows @0x1C180+k*0x80 (1c180 top border, 1c200-1c700 interior 11, 1c780 bottom border), 17 content words/row + 00C5 fill, rest of 0x1C000-0x1D000 all 00C5 (default-solid fill). Values: 00C6 border, 00C2 hard, 0000 floor, 0050 warp/special, 00C5 checker-hard/default-solid.
+- Row anatomy (1c300): C6 C6 00 00 50 C2x7 50 00 00 C6 C6 + C6 + C5x15 fill. Matches stage-5 maze shape (checker + warp pair cells).
+- probe14 MONEY TEST running: zero top-border row 0x1C180 (34B -> 00) then N-push 120f with regs trail; control-N unpatched in same run. y<24 sustained = pass-through = collision WRAM-table-driven and WRAM-patchable.
+
+## 2026-12-14 collision route-b MONEY TEST PASS: WRAM wall table drives collision
+- probe14: control-N unpatched oscillates (24,40)(24,40)(24,24)... blocked flicker. Top border row 0x1C180 zeroed (34B->00, readback all 0) then N-push 120f: (24,11)(24,24)(24,8)(24,24)(24,8)... y=8/11 sustained = THROUGH the wall. PASS-THROUGH PROVEN.
+- Table: 13 rows @0x1C180+k*0x80, 17 words/row, values 0000 open / 00C2+00C5+00C6 solid variants / 0050 special. Default fill 00C5 (safe-solid).
+- Running: probe15 persistence (row readbacks during push - reload or static?) + probe16 floor->wall block (00C2 into open floor east of spawn).
+
+## 2026-12-14 collision route-b probe16: floor->wall BLOCKS (00C2 solid confirmed)
+- control-E open floor: (37,40)(49,40)(61,40) free run. After writing 00C2 into row-0x1C280 cols 2-6: (75,40)(86,40)(88,40)(88,40)(89,40)(88,40) - advances to x=88 then STOPS (blocked, oscillates 88/89). 00C2 = SOLID confirmed (second value semantics after border pass-through).
+- probe17 semantics matrix running (one run, row 0x1C180): C6 -> C2 -> C5 -> 50 -> 00, N-probe each. Expect block,block,block,?,pass.
+
+## 2026-12-14 collision route-b probe17 semantics CLOSED + pack artifacts staged
+- Matrix (row 0, N-push): C6 BLOCK, C2 BLOCK, C5 BLOCK, 50 PASS (y=8), 00 PASS. Semantics: OPEN={0000,0050}, SOLID={00C2,00C5,00C6}. Custom floors=0, walls=0x00C2.
+- Staged (workspace scratch, uploading): collision_packs.md (format doc), collision_packs_lib.js (-> www/collision_packs.js BBCollision.applyPack/readStage), pack_s5_demo.json (open (0,4) + wall (2,5)).
+- Running: probe18 per-stage dumps 0-3 (rt18a) + 4-7 (rt18b) in parallel.
+- Next: upload artifacts, probe19 end-to-end pack proof (demo pack movements), CURRENT_TASK closeout, commit+push.
+
+## 2026-12-14 collision CORRECTION: pack base bug + probe16 reinterpretation
+- BASE BUG (mine): doc/demo/19a/19b used table base 115840 (=0x1C480, table row 6) instead of 115072 (=0x1C180, table row 0). collision_packs_lib.js was already correct (hex 0x1C180). Fixed doc + demo pack to 115072.
+- probe19a OPEN-FAIL explained: zeroed table-row-6 (irrelevant to north push), not row 0. Mechanism stands (probe14/17 used correct raw offsets).
+- probe19b WALL-PASS FALSE POSITIVE: walled table-row-7 (irrelevant); the x=88 stop = NATURAL col-5 C2 wall of row 0x1C300 (s5 r2: cols 2,3 open 00, col 4 walkable 50, col 5 C2 wall; stop x=88 = col-5 west face 80 + 8px sprite). Same for probe16 (patched row 0x1C280 = table row 1, but P1's row is 0x1C300 = row 2; stop at 88 natural). probe16's "00C2 solid" verdict is VOID as designed (though probe17 independently proves C2 solid via correct row-0 offsets).
+- s0/s4 dumps DONE (13 rows each, stage override works): s0 borders C5/C6 margin, no 0050; s4 has 0014 specials (r1c8, r3c12, r5c10, r7c10, r9c12 - semantics open, preserved opaque in packs).
+- probe20 (single run, reads device pack file verbatim): E-push must stop x<=64 at (2,3)=C2 (nothing natural west of 88 on that row); then N-push must reach y<=11 through opened row 0. Running.
+
+## 2026-12-14 collision route-b: east reads TWO tables (0x1C + 0x1D)
+- probe22e (WRAM window fix): 4f east push reads 7FC204-207 + 7FC71C-1D (vals 0, via C0C017/C0435E/C0630D) AND 7FD204-205 + 7FD71C-1D (via C0433D). Second wall region 0x1Dxxx confirmed live.
+- probe22n: len=0 in 0x1C-0x1E during blocked north (short-circuit via 5C2C-struct compare before table load; table consulted on cell transitions, consistent with probe11 struct traffic + probe15 static).
+- probe23 running: full 0x1D180-0x1D7FF word dump to compare layout vs 0x1C. Then dual-table wall band (0x1C+0x1D rows 1-3 cols 2-6) E-push must stop <=72.
+
+## 2026-12-14 collision: pixel->tile mapping cracked + spawn-eject artifact explained
+- probe24 read-hunt: east check READS my C2 band cells (7FC204=C2 x53 total etc.) yet P1 advanced to (82,20). Reads happen; verdict passes anyway.
+- Mapping (origin x=8/y=8, 16px): spawn x=24 -> col 2 (open 00); west col 1 = C6 (matches item140-142 WEST-CONFIRMED); east col 3-4 open (trails pass 61/75), col 5 = C2 natural wall -> stop x=88 (80+8 sprite). North: front face row 0 (all C6) blocks at y=24; zeroed -> pass to y=8. ALL CONSISTENT.
+- probe21/24 anomaly (y 40->~21): band rows 1-3 cols 2-6 INCLUDED spawn cell (r2c2). Walling P1's own cell ejects P1 north (~19px, anti-stuck?) after which east proceeds in a displaced state. Lesson for packs: never wall the cell the player stands in (or expect eject).
+- probe25 running: wall rows 1-3 cols 3-4 ONLY (spawn col 2 open) -> expect y stays 40, stop maxx<=64 (col-3 face 48+8). Decides WALL-PASS (pack path proven both directions) vs deeper trouble.
+
+## 2026-12-14 collision route-b CLOSEOUT: pack path proven end-to-end, shell auto-reconcile green
+- MECHANISM (all probe-proven): movement collision reads WRAM word table at flat 115072 (0x1C180), 13 rows, stride 0x80, 17 cols. LDA LONG $7FC000,X at file 0xC017 (bus C0:C017) via shared C0:BFE2 from N C0:B8xx-B9xx / E C0:AExx-AFxx + C0:BBxx-BCxx. OPEN={0000,0050}, SOLID={00C2,00C5,00C6} (probe17 matrix). Exotics preserved opaque in packs.
+- PROOFS: probe14/17 north (border zero -> y=8 pass; C2/C5/C6 block, 50/00 pass); probe25 east WALL-PASS (rows1-3 cols3-4 wall, spawn col2 open: y stays 40, maxx<=64); probe20/26 demo-JSON file verbatim end-to-end (WALL-PASS + OPEN-PASS miny<=11). All 8 stage base tables dumped (probe18, wall_s0-7.txt). Pixel origin x=8/y=8, 16px tiles; spawn (24,40)=col2 open; west col1 C6 wall; natural east stop x=88 = col-5 C2 face + 8px sprite.
+- TRAPS CORRECTED: pack base is 115072 (0x1C180); 115840 (=0x1C480, row 6) was my arithmetic error (voided 19a/19b, made probe16 stop ambiguous). Never wall the player's current cell: walling spawn ejects P1 north ~19px (probe21/24 artifact, anti-stuck?). C5 ROM sweeps are MVN C5->7E sprite copies (PC=C0:9F2A constant, fetch 0/200), NOT collision. 0x1D second table observed live on east (probe22e) but 0x1C-only writes suffice to block/pass: 0x1C authoritative, 0x1D role open.
+- SHIPPED (device): bb_romtrace.c (interp tap via -D rename, bins + 8192-entry bb_wlog ring with bus+pc), build green out/bb2.wasm 695658 (taps window-gated, off by default), www/collision_packs.js assembled 11827 (BBCollision.applyPack/readStage/stagePack + blast-safe reconciler + BBFrameHooks auto-hook every 30f + dev UI; node --check clean, coltest 4/4 pass: fires on stock, skips applied, blast stands, round-reset re-fires), www/index.html Collision devSec + script tag + demo pack prefilled in textarea (col_prefill_fixed), pack_s5_demo.json v3 (row0 all-open + col3 rows1-3 C2 wall), collision_packs.md (base 115072 corrected), wall_s0-7.txt + wall_base.js, probes 8-26 + dis_hot/hexdump helpers, coltest.mjs. www/bb2.wasm refreshed from out/ (was stale Dec 12). out/bb2_pretap.wasm backup REMOVED.
+- DEFERRED: exotic per-value semantics beyond open/solid; 0x1D role; in-page UI verification pending ROM in page at release (preview ROM-less, same caveat as bb_soak). Launcher still needs user go.
