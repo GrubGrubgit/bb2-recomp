@@ -699,3 +699,11 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   natural vanishes at (1,2) across the round boundary). watchStock =
   best-effort log; census is ground truth. Framework CLOSED (pending in-page
   bus verification at release).
+## Item109-122 s0/s7 dud forensics + per-stage census (2026-12-14, user Continue)
+- item109 7-stage virgin census, log ~/item109.log: soft02 s0=81 s1=65 s2=20 s3=36 s4=63 s6=1 s7=30. Spawns corners (oam 48,64 regs 24,40) except s3-center (176,192 / 88,104). s5 skipped known. S6 SINGLE SOFT (5,8): N04 S4a W0c E0c, enclosed, COM-only target.
+- s7 walkability item110/111/116: N-(1,2)-0a 0px BLOCKED, E-(2,3)-04 2px BLOCKED, S-(3,2)-08 73px MOVED (overshoot; ENTERED flag exact-cell too strict). 0a/04 solid, 08 open, col-2 corridor open rows 2-10. item111 FIRST BLOOD: P1 ended BL (COM active).
+- s7 DUD replicated: item113 250f no-escape (peak 278, refill +120f, never detonates); item114 longer (P1 roams/dies via COM, press2 dud). COM parked (216,192) 1000f+ in deterministic runs.
+- s0 DUD replicated item117/118/120/121: press 80f1 01->00->01 refill +80-150f, peak<=255, P1 lives, COM parked. item120 VERDICT DUD stage-gated.
+- (4,2) PHANTOM ITEM: item117 pre/post same-round 02->00 + map 1600; item120 replicate; item121 long watch + round2 rerun back to 02 (reset rebuild, not refutation); item119 round1-vs-round2 DIFFN=1 ((1,2) 0a->02 only, SOFTDIFFN=0).
+- item122 FINE-SAMPLE VERDICT, SILENT CONVERSION CONFIRMED (10f staging + ascii/20f press->+200f): (2,2) staging cycles 04/06/00/02 f0-f100 (dud fuse anim); f110-130 transient poof sprite over col1-2 + staging scribble 6c/68/e2->8c/88/e4->2c/28/e8 + bright 250->255 (NOT fire: fire=400+ unmissable at 10f sampling; P1 sits (3,2) adjacent and LIVES); f140+ (2,2)/(3,2)=08 restored, (4,2)=00 + map 1600 STABLE to f190/post. Same-round, no transition, COM parked start to DONE. Transition-scratch suspicion on item117 ANSWERED: conversion real, in-round, press-triggered (item115 s7 no-press 1600f full-grid watch diffN=0). Poof = dud fizzle itself.
+- OPEN NEXT: per-stage P1-bomb census s1/s2/s3/s4/s6 (s5 works, s0/s7 dud); (4,2)-phantom collect test (step-on 00->08 + 80f1+1?); s6 (5,8) COM-only; s7 ring singles; framework live-play soak (in-page bus at release).
