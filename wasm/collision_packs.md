@@ -9,6 +9,15 @@ writing `00C2` into floor blocks it. Table is static per round (no reloader;
 probe15: patch persists 120f+), rebuilt at round load — (re)apply packs after
 round entry / on round change.
 
+Second table at `0x1D180` (same 13x17 layout): same maze but every `0x00C2`
+is `0x0000` (checker/border/warp/floor identical). Packs IGNORE it by design —
+never read, never written. Evidence (probes 23/26/27/28): sole reader
+`C0:433D` (4 reads/frame, tile-indexed, all phases); zeroing the whole maze
+changes nothing (N-push still blocked by 0x1C stock; bomb blast pattern
+byte-identical to 0x1D-stock run; game never rewrites it); 0x1D-solid implies
+0x1C-solid at the same cell, so it can never block where 0x1C passes.
+Whatever it does keeps working as stock in custom arenas.
+
 Value semantics (probe17 matrix, row 0 north-push):
 - `0x0000` OPEN (floor-equivalent; pass-through to y=8).
 - `0x0050` OPEN-special (walkable; warp/special cells use it; pass-through).
