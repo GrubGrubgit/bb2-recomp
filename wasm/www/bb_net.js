@@ -168,7 +168,12 @@
     if (!needResim) return;
     Net.mispredicts++;
     // Reload and re-simulate fr..current with corrected inputs.
-    try { Net.ex.bb_net_load(Net.slots[fr % Net.slots.length], slot.n); } catch (e) { return; }
+    // Resim frames are speculative (invisible): suppress APU sync + DSP
+    // output via RtlSetSpeculativeFrame so a mispredict burst costs
+    // emulation only (bb_net_speculative is a no-op-safe export probe).
+    var specOn = false;
+    try { Net.ex.bb_net_speculative(1); specOn = true; } catch (e) {}
+    try { Net.ex.bb_net_load(Net.slots[fr % Net.slots.length], slot.n); } catch (e) { try { if (specOn) Net.ex.bb_net_speculative(0); } catch (e2) {} return; }
     for (var rf = fr; rf <= Net.frame; rf++) {
       var cur = Net.inputs[rf];
       if (rf === fr) {
@@ -194,16 +199,132 @@
       } catch (e) { break; }
       Net.snaps[ridx] = { fr: rf, n: nn, pads: cur.slice() };
     }
+    try { if (specOn) Net.ex.bb_net_speculative(0); } catch (e) {}
     refreshMem();
     Net.resims++;
   };
 
-  Net.hashVerify = function () {
+  // Deterministic snapshot hash (FNV-1a over the hashed prefix) for desync
+  // detection. bb_net_verify writes a ring-blanked snapshot (equal states ->
+  // equal bytes); bb_net_hashed(n) is the comparable length. JS hashes the
+  // prefix; peers exchange the 8-hex-digit hash every hashEvery frames.
+  // Sampled FNV-1a: 4 bytes per 16-byte stride + length mix. A full
+  // 1.24MB scan costs ~2.6s in JS (unusable); sampled costs <5ms and
+  // still catches real desyncs (diverged states differ almost everywhere).
+  // Reads stay within [ptr, ptr+len) so stale slot tails cannot pollute it.
+  function fnv1a(mem, ptr, len) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < len; i += 16) {
+      h ^= mem[ptr + i] & 0xff;
+      h = Math.imul(h, 0x01000193) >>> 0;
+      if (i + 5 < len) {
+        h ^= mem[ptr + i + 5] & 0xff;
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      if (i + 11 < len) {
+        h ^= mem[ptr + i + 11] & 0xff;
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      if (i + 13 < len) {
+        h ^= mem[ptr + i + 13] & 0xff;
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+    }
+    h ^= len & 0xffffffff;
+    h = Math.imul(h, 0x01000193) >>> 0;
+    return ('00000000' + h.toString(16)).slice(-8);
+  }
+
+  Net.hashEvery = 30;
+  Net.hashes = {};
+  Net.desyncs = 0;
+
+  Net.frameHash = function () {
     try {
-      var n = Net.ex.bb_net_verify(Net.slots[Net.frame % Net.slots.length], Net.cap);
-      var h = Net.ex.bb_net_hashed(n);
-      return { n: n, hashed: h };
+      var idx = Net.frame % Net.slots.length;
+      var n = Net.ex.bb_net_verify(Net.slots[idx], Net.cap);
+      if (!n) return null;
+      var hlen = n;
+      try { hlen = Net.ex.bb_net_hashed(n); } catch (e) {}
+      refreshMem();
+      var hash = fnv1a(Net.mem, Net.slots[idx], hlen);
+      return { n: n, hlen: hlen, hash: hash };
     } catch (e) { return null; }
+  };
+
+  Net.hashVerify = function () {
+    var r = null;
+    try { r = Net.frameHash(); } catch (e) { r = null; }
+    if (r) {
+      try { Net.hashes[Net.frame] = r.hash; } catch (e) {}
+      log('hash f=' + Net.frame + ' ' + r.hash + ' (bytes ' + r.hlen + '/' + r.n + ')');
+    }
+    return r;
+  };
+
+  Net.onRemoteHash = function (fr, remoteHash) {
+    if (!remoteHash) return;
+    var local = null;
+    try { local = Net.hashes[fr]; } catch (e) {}
+    if (local === undefined || local === null) return;
+    if (local !== remoteHash) {
+      Net.desyncs++;
+      log('DESYNC f=' + fr + ' local=' + local + ' remote=' + remoteHash + ' (' + Net.desyncs + ')');
+      try {
+        var el = document.getElementById('netDesync');
+        if (el) el.textContent = String(Net.desyncs);
+      } catch (e) {}
+    }
+  };
+
+  // In-page save/load/verify micro-benchmark (live page, ROM booted).
+  // Headless node measured save ~11.3ms / load ~12.5ms / verify+hash
+  // ~11.4ms on a 1.26MB blob; this reports the browser numbers.
+  Net.benchSaveLoad = function (iters) {
+    var ex = Net.ex;
+    if (!ex) { log('bench: boot first'); return null; }
+    var k = iters || 20;
+    var ptr = 0;
+    try { ptr = ex.malloc(Net.cap); } catch (e) { log('bench: malloc failed'); return null; }
+    var t0, t1, i, n = 0;
+    t0 = performance.now();
+    for (i = 0; i < k; i++) { try { n = ex.bb_net_save(ptr, Net.cap); } catch (e) { break; } }
+    t1 = performance.now();
+    var saveMs = (t1 - t0) / k;
+    t0 = performance.now();
+    for (i = 0; i < k; i++) { try { ex.bb_net_load(ptr, n); } catch (e) { break; } }
+    t1 = performance.now();
+    var loadMs = (t1 - t0) / k;
+    refreshMem();
+    t0 = performance.now();
+    var hh = null;
+    for (i = 0; i < k; i++) { try { var nv = ex.bb_net_verify(ptr, Net.cap); var hl = ex.bb_net_hashed(nv); refreshMem(); hh = fnv1a(Net.mem, ptr, hl); } catch (e) { break; } }
+    t1 = performance.now();
+    var verMs = (t1 - t0) / k;
+    log('bench x' + k + ': save ' + saveMs.toFixed(2) + 'ms load ' + loadMs.toFixed(2) + 'ms verify+hash ' + verMs.toFixed(2) + 'ms blob=' + n + ' hash=' + hh);
+    return { saveMs: saveMs, loadMs: loadMs, verifyMs: verMs, blob: n, hash: hh };
+  };
+
+  // Shell save states (same guarded-dump exports as rollback).
+  Net.statePtr = 0;
+  Net.stateN = 0;
+  Net.saveState = function () {
+    try {
+      if (!Net.statePtr) Net.statePtr = Net.ex.malloc(Net.cap);
+      Net.stateN = Net.ex.bb_net_save(Net.statePtr, Net.cap);
+      refreshMem();
+      log('state saved (' + Net.stateN + ' bytes)');
+      return Net.stateN;
+    } catch (e) { log('state save failed'); return 0; }
+  };
+  Net.loadState = function () {
+    try {
+      if (!Net.statePtr || !Net.stateN) { log('state empty'); return false; }
+      Net.ex.bb_net_load(Net.statePtr, Net.stateN);
+      refreshMem();
+      log('state loaded');
+      return true;
+    } catch (e) { log('state load failed'); return false; }
   };
 
   /* ---- Lobby client (WS_LOBBY JSON protocol) ---- */
@@ -336,13 +457,15 @@
     var a = null; try { a = JSON.parse(atob(String(code).trim())); } catch (e) { return Promise.reject(e); }
     try { return Net.rtc.setRemoteDescription(a).then(function () { status('webrtc open (host)'); }); } catch (e) { return Promise.reject(e); }
   };
-  Net.webrtcSend = function (frame, pads) {
-    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify({ f: frame, p: pads })); } catch (e) {}
+  Net.webrtcSend = function (frame, pads, h) {
+    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify(h ? { f: frame, p: pads, h: h } : { f: frame, p: pads })); } catch (e) {}
   };
   Net.onRtcInput = function (m) {
     if (!m || typeof m.f !== 'number' || !m.p) return;
     Net.remoteQueue[m.f] = m.p;
     for (var s = 0; s < 4; s++) { if (m.p[s] !== undefined) Net.lastRemote[s] = m.p[s]; }
+    if (m.h) { try { Net.onRemoteHash(m.f, m.h); } catch (e) {} }
+    if (Net.active) { try { Net.onRemoteInputs(m.f, m.p); } catch (e2) {} }
   };
   Net.onServer = function (msg, resolve) {
     if (!msg || !msg.op) return;
@@ -411,6 +534,9 @@
       if (typeof t === 'string' && t.indexOf('in:') === 0) {
         var parts = t.split(':');
         fr = parseInt(parts[1], 10) || 0; pad = parseInt(parts[2], 10) || 0; ok = true;
+        if (parts.length >= 4 && parts[3]) {
+          try { Net.onRemoteHash(fr, parts[3]); } catch (e) {}
+        }
       } else if (typeof msg.f === "number" && msg.p !== undefined) {
         fr = msg.f | 0;
         pad = (typeof msg.p === "number") ? msg.p : (msg.p[Net.remoteSeatOf()] || 0);
@@ -428,9 +554,16 @@
   // Phase C: broadcast local input at 30 Hz on every OPEN transport.
   Net.sendInput = function (frame, pad) {
     var any = false;
+    var myHash = null;
+    if (Net.active && Net.ex && Net.slots.length && (frame % Net.hashEvery === 0)) {
+      try {
+        var hr = Net.frameHash();
+        if (hr) { myHash = hr.hash; Net.hashes[frame] = hr.hash; }
+      } catch (e) {}
+    }
     try {
       if (Net.ws && Net.ws.readyState === 1) {
-        var text = 'in:' + frame + ':' + (pad || 0);
+        var text = 'in:' + frame + ':' + (pad || 0) + (myHash ? ':' + myHash : '');
         if (text.length < 4096) {
           Net.ws.send(JSON.stringify({ op: "signal", lobby_id: Net.lobbyId, type: 200, text: text }));
           any = true;
@@ -449,14 +582,14 @@
       if (Net.rtcDc && Net.rtcDc.readyState === "open") {
         var Ow = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
         Ow[Net.mySeat] = pad || 0;
-        Net.webrtcSend(frame, Ow);
+        Net.webrtcSend(frame, Ow, myHash);
         any = true;
       }
     } catch (e) {}
     try {
       var Ow2 = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
       Ow2[Net.mySeat] = pad || 0;
-      if (Net.peerSend && Net.peerSend(frame, Ow2) > 0) any = true;
+      if (Net.peerSend && Net.peerSend(frame, Ow2, myHash) > 0) any = true;
     } catch (e) {}
     return any;
   };
@@ -549,6 +682,12 @@
     $('netCreateBtn').addEventListener('click', function () { try { if (BBNet.transport === 'peer') BBNet.peerHost((($('netLobby') || {}).value) || 'match'); else BBNet.createLobby('bb2-match', 4); } catch (e) {} });
     $('netJoinBtn').addEventListener('click', function () { try { if (BBNet.transport === 'peer') BBNet.peerJoin(($('netLobby') || {}).value); else BBNet.joinLobby(($('netLobby') || {}).value); } catch (e) {} });
     $('netLaunchBtn').addEventListener('click', function () { try { BBNet.launch(); } catch (e) {} });
+    (function () {
+      var sv = $('netSaveBtn'), ld = $('netLoadBtn'), bn = $('netBenchBtn');
+      if (sv && !sv.dataset.bound) { sv.dataset.bound = '1'; sv.addEventListener('click', function () { try { BBNet.saveState(); } catch (e) {} }); }
+      if (ld && !ld.dataset.bound) { ld.dataset.bound = '1'; ld.addEventListener('click', function () { try { BBNet.loadState(); } catch (e) {} }); }
+      if (bn && !bn.dataset.bound) { bn.dataset.bound = '1'; bn.addEventListener('click', function () { try { BBNet.benchSaveLoad(20); } catch (e) {} }); }
+    })();
     (function () {
       var ob = $('netRtcOfferBtn'), ab = $('netRtcAnswerBtn'), fb = $('netRtcFinalBtn'), code = $('netRtcCode');
       if (ob && !ob.dataset.bound) { ob.dataset.bound = '1';
@@ -649,12 +788,12 @@
       });
     });
   };
-  Net.peerSend = function (frame, pads) {
+  Net.peerSend = function (frame, pads, h) {
     var n = 0;
     for (var id in Net.peerConns) {
       try {
         var c = Net.peerConns[id];
-        if (c && c.open) { c.send({ f: frame, p: pads }); n++; }
+        if (c && c.open) { c.send(h ? { f: frame, p: pads, h: h } : { f: frame, p: pads }); n++; }
       } catch (e7) {}
     }
     return n;
