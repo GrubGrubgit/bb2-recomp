@@ -68,33 +68,35 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Open: s7/s6/s1 singles, BLUE exit ID, G-BOMBER sprite ID, draw-state PAUSE text,
   COM bomb power/capacity, item drops (0 seen in 4 soft-clears: Item 6 seed).
 
-## Powerups / item drops (Item 6, SOLVED 2026-12-14, probes item62-item72)
+## Powerups / item drops (Item 6, CLOSED 2026-12-14, probes item62-item79)
 
-Battle-mode drops EXIST (fixed per-stage map). Stock stage-5 proof (1P+1COM,
-P1 power-1; mapdiff+staging evidence, reads-only):
+Battle drops EXIST, full pipeline proven on stage 5 (1P+1COM; mapdiff +
+staging evidence, reads-only):
 
-- Soft (staging-02, map 1c02) + blast -> staging 00 + map 1600 = ITEM on cell.
-  Art: BLACK BOMB icon + orange spark on BLUE tile (BG tile 0, pal 5).
-- Step on item -> staging 00->08, map 1600->1808 (floor). SILENT in OAM
-  (items are BG tiles, never sprites). Settle-control: 1600 persists 220f+
-  unstepped, flips on step -> pickup CONFIRMED (not time-settle).
-- No-item clears go 1c02->1808 / 1c02->180c directly (floor art variants;
-  stepping = no-op). STAGING 00 (+map 1600) = item-present marker: scan grid.
-- Stage-5 fixed: (7,14) = ITEM 4/4 (bomb1 N-arm from (8,14)); (6,14) = floor;
-  (7,13) = 180c floor. COM/G-BOMBER clears drop too (global mechanic).
-- Effect (bomb icon): count RULED OUT (double-bomb fizzles x2, 60f settle,
-  single blast) and fire RULED OUT (bomb3 reach fits power-1). Remains:
-  SPEED (recipe: OAM fixed-walk pre/post) or SPECIAL. 33 deterministic WRAM
-  candidates (item70/item72 identical; 78xx/7axx structs likely; item71
-  collect-first control = 0 persist). Byte not yet isolated to one.
-- Map: idx=(r+3)*32+c (BG2, arena rows 3-15 cols 0-16). Bomb ~0502/0504,
-  fire ~04e0/056x transient. Staging echoes map tile post-blast.
-- Item-4 doc revision stands: 02/08 mixed soft/hard live; 04 pillar-hard;
-  0a row-hard (entry-blocked); 0c fireproof-hard (ate power-1, blocks W-spur).
-  Render art does not distinguish live state; probe each cell.
-- Shell custom-powerup recipe: spawn via BG2 map writes (Item-7 free CHR);
-  detect via staging-00->08 on P1 cells (XY open, vision fallback); effects
-  via wram once byte ID'd. Stock items coexist underneath.
+- Soft(02) + blast -> staging 0x00 + BG2 map 0x1600 (tile 0/pal 5, bomb icon w/
+  orange spark on blue tile) = ITEM. No-item clear -> 0x1808/0x180c directly.
+- Step on item -> staging 00->08, map 1600->1808. SILENT (OAM n=4 throughout;
+  items are BG tiles). Settle-control: fresh item persists 220f+ unstepped.
+- STAGING 0x00 (+map 0x1600) = item-present marker. Map idx=(r+3)*32+c.
+- Stage-5 fixed: (7,14) = item 5/5 runs (bomb1 N-arm from (8,14)); (6,14) and
+  (7,13) = floor variants. COM/G-BOMBER clears drop too (global; fresh item
+  seen at (4,2)). (9,13)=0c fireproof, 0a row-hard, 08 mixed (map live state).
+- EFFECT = EXTRA BOMB, byte 0x80f1 (remaining-count): 01->02 on collect
+  (verified 6x incl. real pickups), decrements on place (02->01, 2x), forced-02
+  enables simultaneous double (two bomb map words 366+398), real-pickup double
+  proven with aligned starts (item79). Fire/remote/shield ruled out for this
+  art (count fits all reach/double data; power-1 throughout).
+- Earlier double-fizzles = alignment-straddle + COM-pin artifacts (proven
+  common: pocket contested from ~f850 path-time; post-pickup mobility needs
+  200f fuse-delay before return).
+- Y-reg: WRAM 0x2321 (+mirror 0x2325) tracks P1 y 1:1. X open. Shell uses
+  OAM-72/73 (P1) + calib (stage-5 x=55+(c-4)*17.1, y=50+(r-3)*18.8).
+- Shell framework v1 (www/bb_powerups.js + Powerups devSec): stock observe
+  (census/log/round-reset), custom spawn (BG map writes, Item-7 art), OAM-poll
+  collect detect, verified bomb effect (0x80f1+1), candidate lab (remaining
+  32 bytes). Other effect ids stay TBD. Stub-smoke + in-page inject green.
+- OPEN: per-stage item census; X-reg; other-type items elsewhere; BLUE warp;
+  s7/s6/s1 singles; framework live-play soak.
 ## Custom graphics (Item 7, probe-proven 2026-12-13, probes gfx_probe-gfx_mapdump)
 
 Battle art lives in PPU VRAM/CGRAM/OAM (mode 1: BG1/BG2 4bpp, BG3 2bpp).

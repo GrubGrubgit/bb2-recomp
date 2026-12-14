@@ -435,3 +435,42 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   control+reach, 68 determinism+double, 69 wram-diff, 70 out-and-back, 71
   collect-first control, 72 clone+count-retest). Logs ~/item62-72.log, shots
   item6*_*.ppm (+_sheet/_crop/_tight/_itemart) in session homes (not committed).
+
+## Item 6 CLOSED 2026-12-14 (probes item73-item79; user: "Ok continue with the open stuff")
+- item73 VERIFIED (log re-read): preSouth moved then wall; postSouth flat =
+  COM PINNED P1 at spur f910-1080 (body-block); bombC fizzled (PQ n=0); P1 died
+  f1120, scoreboard f1240. SPEED VOID, KICK VOID (mobility denied).
+- item75 DONE (twin): same pin, PQ/QR n=0, died f1120. CORRECTION: P1 never
+  reached (7,14) in 73/75 — COM contests the east pocket from ~f850 path-time.
+  Post-pickup mobility tests need a 200f fuse-delay before return-N.
+- item76a/b/c (candidate trials, byte SET at settle + readback-hold):
+  * 80e1->02 HELD: speed unchanged (+6/5f), count n=1 -> EXCLUDED.
+  * 80f1->02 HELD to readback3: *** COUNT+1 *** countPQ n=2 (366+398 bomb
+    words); readback4 0001 = game DECREMENTS on place (remaining-count).
+    Speed unchanged -> 80f1 = BOMB COUNT. THE item = EXTRA BOMB.
+  * 807a->05 REVERTED (derived) -> EXCLUDED (trial void).
+- item77 DONE: 210 changed-any-leg, 44 position-like. Y-AXIS FOUND: 0x2321
+  (28<->58, +48 = OAM-y delta exactly) + mirror 0x2325. X open (0x2320/22/23/
+  24/26/27 unchanged on D-walk; needs E/W probe). Shell uses OAM-72/73 meanwhile.
+- item78 DONE: real collect 80f1 01->02 (5th) ->01 post-A. B fizzled again
+  (no 2nd spike; died f1580+). POSITION AUDIT: B pressed straddling cells
+  (9fd8/afd8 = y159/175 split) -> alignment gating, not count. Gift: QR fresh
+  item 226:1808->1600 at (4,2) from COM's western blast (drops global).
+- item79 DONE: *** CLOSED *** — aligned starts (grind-N + step-back), A @ spur,
+  N20 (aligned end (8,14)), B PLACED: countPQ n=2 366:1808->0502 + 398:1808->
+  0500 with REAL pickup. Chain blast (A+B in each other's arms, all-floor
+  arms = small fire), P1 died f1650+ (no escape scripted). Count+1 proven
+  end-to-end: soft->00/1600 (bomb icon) -> step -> 00->08/1600->1808 +
+  80f1 01->02 -> A (02->01) -> B places (2 simultaneous).
+- Earlier B-fizzles (68/72/78) = alignment-straddle + COM-pin artifacts.
+- Framework v1 BUILT: device wasm/www/bb_powerups.js (stock observe + custom
+  spawn/collect + census + verified bomb effect + candidate lab; wraps
+  bb_run_frame like bb_gfx; window.BBPowerups) + Powerups devSec in index.html.
+  Verified: node stub-DOM smoke GREEN (scan/collect/0x80f1+1/log) + in-page
+  inject GREEN (API live, scan safe-empty, no errors). Round-reset replants
+  customs (grid-hash detect). Effects other than bomb stay TBD (no fakes).
+- OPEN: per-stage item census (8 stages, mechanical); X-reg E/W probe;
+  speed/kick/other-type items on other stages; BLUE warp; s7/s6/s1 singles;
+  live-play round-reset soak for framework.
+- Lab: bb/wasm/item73-79.mjs + bb_powerups.js + pup_smoke.mjs committed;
+  logs/shots in session homes (not committed).
