@@ -68,14 +68,33 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Open: s7/s6/s1 singles, BLUE exit ID, G-BOMBER sprite ID, draw-state PAUSE text,
   COM bomb power/capacity, item drops (0 seen in 4 soft-clears: Item 6 seed).
 
-## Powerups / item drops (Item 6, probe status 2026-12-13, cages 57-61)
-- 10+ soft-block clears (staging-0x02: (8,14)?, (5,13), (6,13), (6,12); spawn pocket floor): ZERO item drops (0/10+). Either drop rate is low (<~25%) or drops are gated.
-- Staging-0x0a: row-1 cells are LIVE-HARD (entry to (1,3) fails: E20/E60 slide south instead of entering; consistent 2 runs). Never fired (no adjacent standable cell: pocket surrounded by 04/08 hards + border + warp). Untestable with power-1 from spawn.
-- Staging-0x0c: (9,13) FIREPROOF (ate power-1 west arm, stands; blocks W-from-spur). (3,13) untested.
-- Staging-0x08 is MIXED: (8,14) blastable-soft (pre-bomb N25 blocked, post-b1 walked => cleared by blast); (4,14) hard (fire-stops, blocks); (10,14) standable-hard (S-escape safe x2 + stood post-blast => fireproof-standable). Tile id alone predicts nothing (same for 0x02).
-- Hypothesis (unproven): drops come only from 0x0a/0x0c cells, which resist power-1 (need power-ups first - circular - or chained blasts). Battle-mode items otherwise unobserved.
-- Item-4 doc revision: 0x02/0x08 both mixed soft/hard live; 0x04 pillar-hard; 0x0a row-hard; 0x0c fireproof-hard. Render art does not distinguish live state; probe each cell.
+## Powerups / item drops (Item 6, SOLVED 2026-12-14, probes item62-item72)
 
+Battle-mode drops EXIST (fixed per-stage map). Stock stage-5 proof (1P+1COM,
+P1 power-1; mapdiff+staging evidence, reads-only):
+
+- Soft (staging-02, map 1c02) + blast -> staging 00 + map 1600 = ITEM on cell.
+  Art: BLACK BOMB icon + orange spark on BLUE tile (BG tile 0, pal 5).
+- Step on item -> staging 00->08, map 1600->1808 (floor). SILENT in OAM
+  (items are BG tiles, never sprites). Settle-control: 1600 persists 220f+
+  unstepped, flips on step -> pickup CONFIRMED (not time-settle).
+- No-item clears go 1c02->1808 / 1c02->180c directly (floor art variants;
+  stepping = no-op). STAGING 00 (+map 1600) = item-present marker: scan grid.
+- Stage-5 fixed: (7,14) = ITEM 4/4 (bomb1 N-arm from (8,14)); (6,14) = floor;
+  (7,13) = 180c floor. COM/G-BOMBER clears drop too (global mechanic).
+- Effect (bomb icon): count RULED OUT (double-bomb fizzles x2, 60f settle,
+  single blast) and fire RULED OUT (bomb3 reach fits power-1). Remains:
+  SPEED (recipe: OAM fixed-walk pre/post) or SPECIAL. 33 deterministic WRAM
+  candidates (item70/item72 identical; 78xx/7axx structs likely; item71
+  collect-first control = 0 persist). Byte not yet isolated to one.
+- Map: idx=(r+3)*32+c (BG2, arena rows 3-15 cols 0-16). Bomb ~0502/0504,
+  fire ~04e0/056x transient. Staging echoes map tile post-blast.
+- Item-4 doc revision stands: 02/08 mixed soft/hard live; 04 pillar-hard;
+  0a row-hard (entry-blocked); 0c fireproof-hard (ate power-1, blocks W-spur).
+  Render art does not distinguish live state; probe each cell.
+- Shell custom-powerup recipe: spawn via BG2 map writes (Item-7 free CHR);
+  detect via staging-00->08 on P1 cells (XY open, vision fallback); effects
+  via wram once byte ID'd. Stock items coexist underneath.
 ## Custom graphics (Item 7, probe-proven 2026-12-13, probes gfx_probe-gfx_mapdump)
 
 Battle art lives in PPU VRAM/CGRAM/OAM (mode 1: BG1/BG2 4bpp, BG3 2bpp).

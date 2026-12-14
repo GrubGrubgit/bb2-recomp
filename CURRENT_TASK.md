@@ -373,3 +373,65 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
   (animated custom powerups), custom powerup BEHAVIOR (Item-6 follow-up).
 - Lab: wasm/gfx_probe*.mjs + gfx_mapdump.mjs committed; shots/b64 stay in
   session homes + workspace scratch (not committed).
+
+## Item 6 FOLLOW-UP (2026-12-14, probes item62-item72; user: "might as well follow up with the item 6 stuff")
+- VERDICT: battle-mode drops EXIST. Full mechanic mapped on stock stage 5
+  (1P+1COM testbed, P1 power-1). Earlier "0/10+" was inflated: most counted
+  "clears" were always-open post-settle cells, and the east-pocket spur arms hit
+  only hard cells (staging-08/0c, nothing to clear). Confirmed-clear count reset;
+  all findings below use mapdiff+staging proof (BG2 full-map snapshots + staging
+  byte dumps, reads-only, no staging writes so dirty-flag safe).
+- DROP MECHANIC (all replicated 2-4x, deterministic):
+  * Soft (staging-02, map word 1c02 = tile 2/pal 7) + blast arm -> staging 00 +
+    map 1600 (tile 0/pal 5) = ITEM sitting on cell. Renders as BLACK BOMB icon
+    with orange spark on BLUE tile (closeup: item67_f1150_park crop).
+  * P1 steps on item cell -> staging 00->08 + map 1600->1808 (floor). SILENT in
+    OAM (items are BG tiles, never OBJ sprites; OAM stayed n=4 through all
+    pickups). No fire, no fanfare, timer continuous.
+  * Settle-timing CONTROL (item67): fresh 1600 persisted +40f..+220f parked
+    (3x mapdiff n=0), flipped 1600->1808 IMMEDIATELY on late step-on.
+    Time-based settle DEAD; step-on pickup CONFIRMED.
+  * STAGING 00 = item-present marker (reliable detector: scan 13x17 grid bytes
+    for 0x00; map word 0x1600 confirms).
+  * Clears with NO item go directly 1c02->1808 (tile 8/pal 6) or 1c02->180c
+    (tile 12/pal 6): settled-floor art variants (per-cell, not parity-simple).
+    Stepping on 1808/180c = no-op (item66 #2/#3, mapdiff n=0).
+  * Fixed item map (deterministic 4/4 runs): (7,14) = ITEM every run
+    (cleared by bomb1 N-arm from (8,14) stall); (6,14) = floor (2/2, via bomb2
+    from (7,14)); (7,13) = 180c floor (2/2). Bomb icon suggests EXTRA BOMB.
+  * Drops are GLOBAL mechanic: COM/G-BOMBER clears also drop (item68: fresh
+    1808->1600 appeared at (10,4)-area mid-fuse with no P1 arm there).
+- EFFECT (bomb-icon item at (7,14)): count + fire RULED OUT.
+  * Double-bomb: A placed, step, settle 60f (generous), B press -> B FIZZLED
+    x2 (item68 30f settle, item72 60f settle; single blast spike only).
+    Count stays 1. SOLID.
+  * Fire: bomb3 reach fits power-1 @ (6,14) with (6,13)-live-hard (missing W
+    arm explained; @ (7,14)-power2 would need missing W-arm on virgin (7,12)).
+    So power stays 1. STRONG (position-inferred).
+  * Remaining: SPEED (untested; recipe: OAM-positioned fixed walks pre/post
+    pickup) or SPECIAL (kick/punch/remote). Art says bomb-family; maybe blast
+    SHIELD or nothing-visible (score?). OPEN.
+- WRAM: full-128KB S1/S2/S3/S4 out-and-back (item70 + item72 clone): movement
+  block 0x2302-2327 + 0x5bf6/0x2a75-77 return EXACTLY (filter works); PERSIST
+  n=33 IDENTICAL both runs (0024/0037/003e, 090c/1c82/1c86, 2720, 78xx/7axx
+  struct deltas, 800f/807a/80e1/80f1, 1a29c-d = staging (10,14) under-P1,
+  1c51c). Deterministic, but mixes pickup + deterministic COM-progress (sim is
+  fully deterministic: same inputs -> same COM acts). Collect-first CONTROL
+  (item71) PERSIST n=0. Effect byte is within the 33 (78xx/7axx player structs
+  most likely) but NOT isolated to one. Next: vary-script subtraction or
+  semantic test (speed walk).
+- Map/proof index: mapIdx=(r+3)*32+c (BG2 base bb_dbg_bg2map, arena rows 3-15
+  cols 0-16). Bomb art word ~0502/0504 (single-cell blink per Item 7), fire
+  ~04e0/056x (transient). Staging echoes map tile post-blast (02->00/08/0c).
+  P1 blast power 1 (COM observed power ~4, asymmetry unexplained).
+- SHELL CUSTOM-POWERUP RECIPE (no ROM work): spawn = BG2 map writes (free CHR
+  art via Item-7 packs) on chosen cells + staging-00 marker; detect = poll
+  staging bytes for 00->08 transitions on P1-occupied cells (needs P1 cell:
+  XY address still OPEN, vision fallback exists); effects = wram writes once
+  byte ID'd, or shell-side (extra bombs need engine/ROM help — TBD). Stock
+  fixed-map items stay as-is underneath.
+- Lab: bb/wasm/item62.mjs .. item72.mjs (62 mass-clear+OAM census, 63 confirmed-
+  clear volume+BG2, 64 virgin-02s+hash, 65 mapdiff+chain, 66 step-ons, 67 settle
+  control+reach, 68 determinism+double, 69 wram-diff, 70 out-and-back, 71
+  collect-first control, 72 clone+count-retest). Logs ~/item62-72.log, shots
+  item6*_*.ppm (+_sheet/_crop/_tight/_itemart) in session homes (not committed).
