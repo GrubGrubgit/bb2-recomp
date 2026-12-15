@@ -932,3 +932,9 @@ The active requirements and evidence are maintained in [SPEC.md](SPEC.md). This 
 > So obviously more shit needs to be done. Don't just fucking jump in and start doing it, fucking record it first.
 
 Recorded menu inventory and pending acceptance gates in SPEC.md. This change is documentation only; no testing or implementation started for this batch.
+
+## 2026-12-15 user direction — deeper battle setup
+
+> I mean those settings seem kind of lacking. I feel like there's more that could be added. What about shit like powerup drop rates or toggling individual powerups on/off, i'm pretty sure this is already different between the different arenas anyway. I definitely remember some powerups spawning more frequently or only in certain arenas in the original game. I'm sure something like player health could be set too. Probably other shit like starting speed, starting with various powerups, like come on dude you didn't really try at all with that menu.
+
+Added BTL-3 through BTL-5 and acceptance criteria to SPEC.md before research or implementation. No existing tests or release gates are closed by this change.
