@@ -891,3 +891,18 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - v5 verify GREEN: nat-sudden 3000f sqz=0, t12 = stock cadence (no clobber, no spurious ring); fullwall: plantcells (1,1)=00 (2,1)=00 items00=2 (only 0x20-floor cells planted; pocket 0a/04/08 skipped by design), 4 rings on forced expiry (fw 57fde8dd->c2fdcebd->4d494e0d->a47dc98d), release resumes game timing (t12 59->53 decreasing, round continues, no trap). bisect regression GREEN.
 - T12 semantics note: behaves as seconds-remaining latch (game re-syncs from master; SET 5e12=2 -> draw end ~2s later; refill 4 ~= 300f per ring).
 - OPEN: INF+SUDDEN pacing run (infsud.mjs running); ITEMS-NONE claim test; PG3 strip video screenshot (rows already OCR-proven settable).
+## 2026-12-15 PG3 ARENA v5 closeout (commit 58ded3e, pushed 32868a9..58ded3e)
+- infsud (TIME=INF + SUDDEN=ON, 9600f): 4 rings paced ~1800f apart (fw hashes change per ring, sqz 0->1->2->3->4), then stable, round continues (INF never ends by design). sudWait pacing VERIFIED.
+- claim (ITEMS=NONE, itm=2): injected staging 00 at (5,6) -> 08 within 10f. Instant-claim path VERIFIED.
+- ALL PG3 headless checks GREEN: bisect (grant+OPEN), fullwall (plant+squeeze+release), nat-sudden (no spurious), infsud (INF pacing), claim (NONE).
+- Mirrors: workspace src/bb2.wasm = 708577 (v5), scratch/bb_menu.c/h + probes. Preview ROM-less (unverifiable in-page beyond clean load).
+
+## Device multitap regression
+- Correction to the older "multitap absent" note: the existing WASM enables the port-2 multitap at boot and exposes five hardware slots. BB2 battle uses four.
+- Device-only headless test passed on the 708577-byte build: entered battle via the launcher with all seats MAN and BLOCKS=OPEN, drove slots 0–3 independently, and asserted from sprite coordinates that only the corresponding bomber moved (up to one pixel of idle drift in other seats). No runtime or generator changes needed for this path.
+- Repro from wasm/: node multitap_probe.mjs out/bb2.wasm /path/to/local-rom.sfc. This tests injected controller masks from the WASM input API to the guest, not physical gamepads or browser seat assignment.
+
+## 2026-12-15 maintainer instruction
+> Well dude you are the project maintainer maintaining the docs and keeping the project on track and everything recorded and accounted for is part of your permanent ongoing instructions for this project. Why have you not been doing it
+
+The active requirements and evidence are maintained in [SPEC.md](SPEC.md). This file remains the dated work log; older status claims do not override the spec or newer evidence.
