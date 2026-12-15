@@ -873,3 +873,4 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - coltest 4/4 + unify (map 12/12, detect 221 virgin + 220 blast-tolerant, apply 17/17) GREEN on v6d 702181.
 - round_soak 8400f rerun as soak2.log via nohup (prior run finished soak_end.ppm but stdout lost).
 - Gamepad verdict: shell maps gamepad i to seat i with standard bits (A=0x100 bomb etc., keyboard/touch consistent); engine bb_set_pad takes slots 0-4; multitap absent so seats 2+ (and pad1 in-round per cage56) fall back to COM. Blocked on multitap emulation, NOT a mapping bug.
+- soak2 RESULT (log ~/.../wasm/soak2.log, 17 lines): boot rc=0, launcher DONE drive+1880, 14 samples to s+8400, oam=8 stable (both bombers live), one round-transition blip s+6600 (oam=128, recovered to 8), video hash live throughout. DONE round_soak_probe (no crash). No hang, no OOM, engine stable over full 2:20 round window.
