@@ -38,5 +38,6 @@ c $BB/wasm/bb_wasm_api.c bb_wasm_api.o
 c $BB/wasm/bb_debug.c bb_debug.o
 c $BB/wasm/bb_romtrace.c bb_romtrace.o
 c $BB/wasm/bb_menu.c bb_menu.o
+c $BB/wasm/bb_launcher.c bb_launcher.o
 wasm-ld --no-entry --export-all --no-gc-sections --allow-undefined $OBJS -o $OUT/bb2.wasm
 ls -la $OUT/bb2.wasm
