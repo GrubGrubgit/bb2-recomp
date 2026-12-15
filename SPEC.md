@@ -48,6 +48,19 @@ Keep all new settings in the in-game L/R battle pages, not in the editor or brow
 
 For each implemented option, verify that opening and leaving setup with stock values preserves stock behavior and that peers with the same settings reproduce the same simulation under rollback. The earlier natural sudden-death, live netplay and editor gates remain open.
 
+## Active work package — deeper battle setup
+
+The next implementation work follows the dated plan in CURRENT_TASK.md: first establish stock item behavior across arenas, then add DROPS controls; next establish native starting-state fields before adding LOADOUT; investigate health independently. No menu row is considered complete from a WRAM injection or synthetic marker alone. Each setting must have a stock/default regression and a normal-match proof.
+
+Planned page allocation (subject to measured row capacity, not yet implemented): extend ARENA with DROPS controls and add a LOADOUT page for starting state. If the rows do not fit legibly, add another L/R page rather than compressing labels or moving settings into the shell. Health gets its own row/page only if the underlying rule is real and deterministic.
+
+Acceptance gates for this package:
+- stock/default item source and arena-specific behavior documented with sample counts and fixed-placement separation;
+- per-item toggle and frequency control proven on natural block-break drops and collection;
+- starting speed/ability grants proven at normal round start and reset correctly;
+- health behavior classified as native, invulnerability, or a deliberate custom rule before implementation;
+- all implemented controls included in setup persistence and rollback determinism, with device commit and evidence.
+
 ## Release acceptance — separate from device verification
 
 The current device build and GitHub master wasm/out/bb2.wasm matched the tested preview asset: 708577 bytes, SHA-256 af536836de3b9e8248ae18402e73db4890225d54dfa6161323c0af2c2bf96df5. GitHub master wasm/www/bb2.wasm was older (695658 bytes). Neither path alone proves what a deployed client serves. Record published URL/artifact, build hash, tested platform and smoke result independently for each target.

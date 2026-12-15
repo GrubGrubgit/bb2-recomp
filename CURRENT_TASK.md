@@ -938,3 +938,17 @@ Recorded menu inventory and pending acceptance gates in SPEC.md. This change is 
 > I mean those settings seem kind of lacking. I feel like there's more that could be added. What about shit like powerup drop rates or toggling individual powerups on/off, i'm pretty sure this is already different between the different arenas anyway. I definitely remember some powerups spawning more frequently or only in certain arenas in the original game. I'm sure something like player health could be set too. Probably other shit like starting speed, starting with various powerups, like come on dude you didn't really try at all with that menu.
 
 Added BTL-3 through BTL-5 and acceptance criteria to SPEC.md before research or implementation. No existing tests or release gates are closed by this change.
+
+## 2026-12-15 next work package — deeper battle setup research and implementation
+
+User direction:
+> Ok well seems like that work is the next stuff that should be done
+
+Execution order, recorded before implementation:
+1. Inventory native BB2 battle pickup behavior across arenas: identify item IDs, source tables/logic, arena-specific availability/weights, fixed placements versus block drops, and the actual pickup/collection path. Use stock/default rounds as the baseline; do not infer distributions from synthetic markers alone.
+2. Add a documented stock/default DROPS mode first. Then implement per-item enable/disable and an overall/relative drop control only after the source and deterministic insertion point are proven. Keep the setting inside the in-game L/R setup pages and include it in rollback state/determinism.
+3. Research native starting state: speed, blast range and confirmed abilities such as kick/punch. Verify which effects are real BB2 battle state and which are only pickup grants. Implement LOADOUT only after a clean round-start write is identified and tested for P1–P4, COM, round reset and stock defaults.
+4. Research health separately: map damage, invulnerability and knockout state. Do not invent multi-hit health until stock behavior and a deterministic custom damage model are explicitly defined.
+5. For every feature, use the gate: source/WRAM hypothesis -> controlled device probe -> normal-match proof -> setup-page integration -> reset/stock regression -> device commit and documentation. Forced WRAM injection is research evidence only and cannot close a player-facing feature.
+
+Non-goals for this work package: single-player mode, ROM handling changes, generated src/gen edits, release publication, or declaring the older ARENA ALL/SOME/NONE row equivalent to per-item drop controls.
