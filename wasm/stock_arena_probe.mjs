@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import vm from "node:vm";
 var wasmBuf = fs.readFileSync(process.argv[2]);
 var romBuf = fs.readFileSync(process.argv[3]);
 function HX(x,n){ var s=(x>>>0).toString(16); while(s.length<n) s="0"+s; return s; }
@@ -56,12 +57,36 @@ function traceEnd(f){
  fs.writeSync(traceFile,text);
 }
 let frame=0;
-function run(n,pad=0,seat=0){for(let i=0;i<n;i++){for(let k=0;k<5;k++)ex.bb_set_pad(k,k===seat?pad:0);const w=traceStart(frame+1);ex.bb_run_frame();frame++;if(w)traceEnd(frame);}}
+function run(n,pad=0,seat=0){for(let i=0;i<n;i++){for(let k=0;k<5;k++)ex.bb_set_pad(k,k===seat?pad:0);const w=traceStart(frame+1);ex.bb_run_frame();frame++;if(w)traceEnd(frame);arenaAfterFrame();}}
 function tap(p){run(5,p);run(125);}
 function check(ok,why){if(!ok)throw Error('f'+frame+' '+why);}
 function shot(tag){const bytes=mem().subarray(ex.bb_video_ptr(),ex.bb_video_ptr()+256*224*4);const rgb=Buffer.alloc(256*224*3);for(let i=0,j=0;i<bytes.length;i+=4,j+=3){rgb[j]=bytes[i];rgb[j+1]=bytes[i+1];rgb[j+2]=bytes[i+2];}fs.writeFileSync(join(out,tag+'.ppm'),Buffer.concat([Buffer.from('P6\n256 224\n255\n'),rgb]));return hash(rgb);}
 function grid(){const base=ex.bb_dbg_bg2map()&0x7fff;return Array.from({length:221},(_,i)=>{const r=Math.floor(i/17),c=i%17;return [rw(0x1a0c0+r*64+c*2),rw(0x1c180+r*128+c*2),ex.bb_dbg_vram_word(base+(r+3)*32+c)&65535];});}
 function pos(){const out=[[],[],[],[]];for(let i=0;i<128;i++){const p=ex.bb_dbg_oam_word(i*2)&65535,a=ex.bb_dbg_oam_word(i*2+1)&65535;if(p===0xe0ff||!p||(a&0xf900)!==0x2000)continue;out[(a>>9)&3].push([p&255,p>>8]);}return out.map(a=>a.length?[Math.min(...a.map(p=>p[0])),Math.min(...a.map(p=>p[1]))]:null);}
+
+// Drive the actual browser editor handlers and collision frame hook headlessly.
+const custom=process.env.BB_CUSTOM_ARENA;
+let arenaAfterFrame=()=>{};
+function pool(){return Array.from({length:65},(_,i)=>rw(0x3c48+2*i));}
+function poolInfo(){const p=pool();return {ordered:hash(JSON.stringify(p)),mix:hash(JSON.stringify(p.slice().sort((a,b)=>a-b))),spent:p.filter(v=>v===0).length,items:p.filter(v=>v>0&&v<0x8000).length,head:p.slice(0,4).map(hex),end:hex(p[64])};}
+function mapCell(){return grid()[2*17+4].map(hex).join('/');}
+function applyEditor(){
+ const nodes=Object.fromEntries(['netStartBtn','netStopBtn','netConnBtn','netListBtn','netCreateBtn','netJoinBtn','netLaunchBtn','arenaDumpBtn','arenaApplyBtn','arenaBox','arenaInfo'].map(id=>[id,{dataset:{},events:{},addEventListener(n,f){this.events[n]=f;}}]));
+ const timers=[], box={document:{readyState:'complete',getElementById:id=>nodes[id]||null,addEventListener(n,f){if(n==='DOMContentLoaded')f();}},setInterval:f=>timers.push(f),setTimeout:f=>timers.push(f),localStorage:{getItem:()=>null},BB:{ex},BBFrameHooks:[]}; box.window=box;
+ const base=new URL('www/',import.meta.url);
+ for(const f of ['collision_packs.js','bb_net.js'])vm.runInNewContext(fs.readFileSync(new URL(f,base),'utf8'),box,{filename:f});
+ box.BBNet.ex=ex;
+ for(const f of timers.slice())f();
+ nodes.arenaDumpBtn.events.click();
+ const rows=nodes.arenaBox.value.split('\n').map(s=>s.split(' '));
+ check(rows[2][4]==='02','expected stock soft block at (2,4)');
+ if(custom==='edit-safe'){const base=box.BBCollision.BASE_TABLES[0];for(let r=0;r<13;r++)for(let c=0;c<17;c++)if(base[r][c]===0)rows[r][c]='20';}
+ rows[2][4]='20';nodes.arenaBox.value=rows.map(r=>r.join(' ')).join('\n');
+ nodes.arenaApplyBtn.events.click();
+ check(box.BBCollision.staged()?.pack.stage===0&&box.BBFrameHooks.length>0,'expected staged editor output and actual frame hook');
+ console.log('EDITOR',nodes.arenaInfo.textContent);
+ arenaAfterFrame=()=>{for(const hook of box.BBFrameHooks)hook();};
+}
 run(950);run(5,0x100);run(20);for(let i=0;i<120&&ex.bb_launcher_state()!==3;i++)run(20);run(150);
 console.log('ENTRY',frame,ex.bb_launcher_state(),ex.bb_menu_takeover(),ex.bb_menu_myrow(),seats());
 check(ex.bb_menu_takeover(),'expected setup takeover');
@@ -81,6 +106,8 @@ check(pos().every(Boolean)&&(ex.bb_menu_dbg9()&4096),'expected four visible huma
 const sample=(process.env.BB_SAMPLE||'').split(',').filter(Boolean).map(s=>parseInt(s,16));
 if(sample.some(a=>!Number.isInteger(a)||a<0||a>0x1fffe))throw Error("invalid BB_SAMPLE offset");
 const sampleState=()=>sample.map(a=>hex(rw(a)));
+const initialPool=custom?poolInfo():null;
+if(custom){check(stage===0 && ["edit","edit-safe","stock"].includes(custom),"BB_CUSTOM_ARENA expects edit, edit-safe or stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}
 const init=grid();
 if(sample.length)console.log('MEM',frame,JSON.stringify(sampleState()));
 console.log('ARENA',JSON.stringify({stage,frame,offset,setupIdle,selection:rb(0x1ccd)&7,positions:pos(),defaults:D(),image:shot('arena'),map:hash(JSON.stringify(init))}));
@@ -98,4 +125,28 @@ for(const segment of process.argv.slice(7)){
   last=cur;lastCount=count;lastSample=values;
  }
  console.log('INPUT',frame,segment,JSON.stringify(pos()),'oam',oamLive(),shot('f'+frame));
+}
+
+if (custom) {
+ const spent=poolInfo();console.log('POOL_AFTER_CLEAR',frame,JSON.stringify(spent),mapCell());
+ check(spent.spent===2,'expected two eligible clears before next round');
+ if(custom==='edit-safe'){const g=grid();check(g[3*17+4][0]===0x1600&&g[3*17+4][1]===0x44&&g[2*17+4][1]===0,'expected Bomb Up to move to farther block');}
+
+ // Knock out the other three humans at their spawns, leaving P1 in cover.
+ for(let seat=1;seat<=3;seat++){run(8,0x100,seat);run(8);}
+ let reset=false, players=false, last='';
+ for(let i=0;i<145;i++){
+  run(15);
+  const p=poolInfo(), pp=pos();
+  const key=[p.ordered,p.spent,pp.map(Boolean).join(''),mapCell()].join('|');
+  if(key!==last){console.log('ROUND_WATCH',frame,JSON.stringify(p),mapCell(),JSON.stringify(pp),D());last=key;}
+  if(p.spent===0&&p.items===25&&p.end==='ffff')reset=true;
+  if(reset&&pp.every(Boolean)&&(ex.bb_menu_dbg9()&4096)){players=true;break;}
+ }
+ check(reset&&players,'native round reset not observed');
+ run(60);
+ console.log('POOL_NEXT',frame,JSON.stringify(poolInfo()),mapCell(),JSON.stringify(pos()),shot('next-round'));
+ check((custom==='stock'||rw(0x1c288)===0),'expected staged collision edit after rebuild');
+ check(poolInfo().ordered!==initialPool.ordered,'expected fresh queue order');
+ check(poolInfo().mix===initialPool.mix,'next-round pool mix differs from base arena');
 }
