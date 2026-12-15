@@ -6,11 +6,11 @@ Live layout is a WRAM tile grid, verified by per-stage dumps plus a WRAM-write-t
 - Second copy at 0x1B0C0 (same layout, purpose open: next-round buffer or backup). Editor writes the 0x1A0C0 copy; mirror handling TBD.
 - Palette byte: 0x18 gray theme, 0x1c ice and forest themes, 0x5c right-edge column cells.
 - Tile bytes (stage 0 gray theme; other themes reuse ids with their own art):
-  0x22 border wall, 0x20 floor, 0x02 soft block, 0x04 and 0x08 hard-block checker pair,
-  0x0a and 0x0c specials (item-bearing cells; exact item mapping open).
+  0x22 border wall, 0x20 floor, 0x02 soft block. Other IDs, notably
+  0x08/0x0a/0x0c, can be ordinary walkable variants; do not derive collision globally from their tile ID.
 - Stage themes change tile art plus palette, not the encoding. All 8 stages decode with this layout.
-- Editor path: write tile bytes with bb_dbg_wram_set at match start (headless proof: cleared row renders as floor).
-- Open: 0x0a and 0x0c item mapping, 0x1B0C0 copy semantics, gimmick triggers (Item 5), spawn tables (Item 6).
+- Local editor path: dump a ready battle round, edit ordinary cells to 20 (floor) or 02 (soft block), then apply. The diff is relative to that dump. Apply validates the whole grid and the current values of each edited cell, updates staging, collision, and BG2, and stages only explicit edits for the selected arena. Changes to other cells, including native gimmicks, are never inferred. Clear only removes persistence for future rounds.
+- Open: complete tile/attribute table, 0x1B0C0 copy semantics, gimmick triggers (Item 5), spawn tables (Item 6).
 ## Stage gimmicks (Item 5, probe-proven 2026-12-13, cages 14-56)
 
 ### Warp tiles (stage 5)

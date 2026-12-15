@@ -17,6 +17,7 @@ int bb_menu_is_open(void);
 unsigned bb_menu_abi(void);
 unsigned bb_menu_dbg_mask(void);
 unsigned bb_menu_dbg9(void);
+void bb_arena_begin_round(void);
 unsigned bb_menu_com(void);
 unsigned bb_menu_battle(void);
 unsigned bb_menu_time(void);

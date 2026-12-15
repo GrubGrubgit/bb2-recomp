@@ -78,14 +78,29 @@ function applyEditor(){
  box.BBNet.ex=ex;
  for(const f of timers.slice())f();
  nodes.arenaDumpBtn.events.click();
- const rows=nodes.arenaBox.value.split('\n').map(s=>s.split(' '));
- check(rows[2][4]==='02','expected stock soft block at (2,4)');
- if(custom==='edit-safe'){const base=box.BBCollision.BASE_TABLES[0];for(let r=0;r<13;r++)for(let c=0;c<17;c++)if(base[r][c]===0)rows[r][c]='20';}
- rows[2][4]='20';nodes.arenaBox.value=rows.map(r=>r.join(' ')).join('\n');
+ const original=nodes.arenaBox.value, before=grid();
+ check(typeof original==='string', 'Dump failed: '+nodes.arenaInfo.textContent);
  nodes.arenaApplyBtn.events.click();
- check(box.BBCollision.staged()?.pack.stage===0&&box.BBFrameHooks.length>0,'expected staged editor output and actual frame hook');
- console.log('EDITOR',nodes.arenaInfo.textContent);
+ check(JSON.stringify(grid())===JSON.stringify(before),'no-op Dump/Apply changed staging, collision or BG2');
+ check(nodes.arenaInfo.textContent==='no changes','expected no changes: '+nodes.arenaInfo.textContent);
  arenaAfterFrame=()=>{for(const hook of box.BBFrameHooks)hook();};
+ run(2);
+ check(JSON.stringify(grid())===JSON.stringify(before),'no-op changed the arena after two frames');
+ console.log('EDITOR_NOOP',stage,hash(JSON.stringify(before)));
+ if(custom==='noop')return;
+ const rows=original.split('\n').map(s=>s.split(' '));
+ check(rows[2][4]==='02','expected stock soft block at (2,4)');
+ rows[2][4]='20';
+ rows[2][5]='xx';nodes.arenaBox.value=rows.map(r=>r.join(' ')).join('\n');
+ nodes.arenaApplyBtn.events.click();
+ check(JSON.stringify(grid())===JSON.stringify(before),'malformed grid partially applied');
+ rows[2][5]=original.split('\n')[2].split(' ')[5];
+ nodes.arenaBox.value=rows.map(r=>r.join(' ')).join('\n');
+ nodes.arenaApplyBtn.events.click();
+ console.log('EDITOR',nodes.arenaInfo.textContent);
+ check(grid().every((v,i)=>i===38 ? v[0]===0x1820&&v[1]===0 : v.every((w,j)=>w===before[i][j])), 'one-cell edit changed other cells or failed');
+ nodes.arenaApplyBtn.events.click();
+ check(rw(0x1c288)===0,'repeat Apply dropped the edit');
 }
 run(950);run(5,0x100);run(20);for(let i=0;i<120&&ex.bb_launcher_state()!==3;i++)run(20);run(150);
 console.log('ENTRY',frame,ex.bb_launcher_state(),ex.bb_menu_takeover(),ex.bb_menu_myrow(),seats());
@@ -107,7 +122,7 @@ const sample=(process.env.BB_SAMPLE||'').split(',').filter(Boolean).map(s=>parse
 if(sample.some(a=>!Number.isInteger(a)||a<0||a>0x1fffe))throw Error("invalid BB_SAMPLE offset");
 const sampleState=()=>sample.map(a=>hex(rw(a)));
 const initialPool=custom?poolInfo():null;
-if(custom){check(stage===0 && ["edit","edit-safe","stock"].includes(custom),"BB_CUSTOM_ARENA expects edit, edit-safe or stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}
+if(custom){check(custom==="noop" || (stage===0 && ["edit","stock"].includes(custom)),"BB_CUSTOM_ARENA expects noop on any stage, or edit/stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}
 const init=grid();
 if(sample.length)console.log('MEM',frame,JSON.stringify(sampleState()));
 console.log('ARENA',JSON.stringify({stage,frame,offset,setupIdle,selection:rb(0x1ccd)&7,positions:pos(),defaults:D(),image:shot('arena'),map:hash(JSON.stringify(init))}));
@@ -127,10 +142,10 @@ for(const segment of process.argv.slice(7)){
  console.log('INPUT',frame,segment,JSON.stringify(pos()),'oam',oamLive(),shot('f'+frame));
 }
 
-if (custom) {
+if (custom && custom!=="noop") {
  const spent=poolInfo();console.log('POOL_AFTER_CLEAR',frame,JSON.stringify(spent),mapCell());
  check(spent.spent===2,'expected two eligible clears before next round');
- if(custom==='edit-safe'){const g=grid();check(g[3*17+4][0]===0x1600&&g[3*17+4][1]===0x44&&g[2*17+4][1]===0,'expected Bomb Up to move to farther block');}
+ if(custom==='edit'){const g=grid();check(g[3*17+4][0]===0x1600&&g[3*17+4][1]===0x44&&g[2*17+4][1]===0,'expected Bomb Up to move to farther block');}
 
  // Knock out the other three humans at their spawns, leaving P1 in cover.
  for(let seat=1;seat<=3;seat++){run(8,0x100,seat);run(8);}
@@ -146,7 +161,7 @@ if (custom) {
  check(reset&&players,'native round reset not observed');
  run(60);
  console.log('POOL_NEXT',frame,JSON.stringify(poolInfo()),mapCell(),JSON.stringify(pos()),shot('next-round'));
- check((custom==='stock'||rw(0x1c288)===0),'expected staged collision edit after rebuild');
+ check((custom==='stock'||mapCell()==='1820/0000/1820'),'expected staging, collision and BG2 after rebuild');
  check(poolInfo().ordered!==initialPool.ordered,'expected fresh queue order');
  check(poolInfo().mix===initialPool.mix,'next-round pool mix differs from base arena');
 }

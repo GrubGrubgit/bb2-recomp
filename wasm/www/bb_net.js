@@ -81,6 +81,10 @@
 
   Net.startMatch = function (opts) {
     opts = opts || {};
+    if (window.BBCollision && window.BBCollision.hasLocalArena(Net.ex)) {
+      status('Clear the local arena and start a fresh round before netplay.');
+      return;
+    }
     Net.mode = opts.mode || 'loopback';
     Net.mySeat = opts.mySeat || 0;
     Net.frame = opts.fromFrame || 0;
@@ -615,91 +619,40 @@
       var dump = $('arenaDumpBtn'), apply = $('arenaApplyBtn'), box = $('arenaBox'), info = $('arenaInfo');
       if (!dump || !apply || !box || dump.dataset.bound) return;
       dump.dataset.bound = '1';
-      function ex() { return (window.BBNet && BBNet.ex) ? BBNet.ex : null; }
+      var snapshot = null, clear = $('arenaClearBtn');
+      function report(message) { if (info) info.textContent = message; }
+      function session() {
+        var e = window.BBNet.ex;
+        if (!e || !window.BBCollision || !e.bb_arena_round) throw Error('boot the matching editor build');
+        if (window.BBNet.active) throw Error('arena edits are local only');
+        var round = e.bb_arena_round();
+        if (!round) throw Error('wait for a live battle round');
+        return {ex: e, round: round, stage: e.bb_dbg_wram_byte(0x1ccd) & 7};
+      }
       dump.addEventListener('click', function () {
         try {
-          var e = ex(); if (!e) { if (info) info.textContent = 'boot first'; return; }
-          var lines = [];
-          for (var r = 0; r < 13; r++) {
-            var cells = [];
-            for (var c = 0; c < 17; c++) {
-              var v = e.bb_dbg_wram_byte(0x1a0c0 + r * 0x40 + c * 2) & 0xff;
-              cells.push(('0' + v.toString(16)).slice(-2));
-            }
-            lines.push(cells.join(' '));
-          }
-          box.value = lines.join('\n');
-          if (info) info.textContent = 'dumped 13x17';
-        } catch (err) { if (info) info.textContent = 'dump failed'; }
+          snapshot = session();
+          snapshot.cells = window.BBCollision.readArena(snapshot.ex);
+          box.value = snapshot.cells.map(function (row) {
+            return row.map(function (cell) { return ('0' + (cell.tile & 255).toString(16)).slice(-2); }).join(' ');
+          }).join('\n');
+          report('dumped 13x17');
+        } catch (err) { snapshot = null; report(err.message); }
       });
       apply.addEventListener('click', function () {
         try {
-          var e2 = ex(); if (!e2) { if (info) info.textContent = 'boot first'; return; }
-          var rows = box.value.split('\n');
-          var n = 0;
-          for (var r2 = 0; r2 < 13; r2++) {
-            var toks = (rows[r2] || '').trim().split(/\s+/);
-            for (var c2 = 0; c2 < 17; c2++) {
-              var t = parseInt(toks[c2] || '20', 16);
-              if (isNaN(t)) continue;
-              e2.bb_dbg_wram_set(0x1a0c0 + r2 * 0x40 + c2 * 2, t & 0xff);
-              n++;
-            }
-          }
-          if (info) info.textContent = 'wrote ' + n + ' tiles';
-          try {
-            var arenaCollisionMap = function (t) {
-              if (t === 0x20) return 0x0000;
-              if (t === 0x02 || t === 0x04 || t === 0x08 || t === 0x0a || t === 0x0c) return 0x00c2;
-              if (t === 0x22) return 0x00c6;
-              if (t === 0x46 || t === 0x2a) return 0x0050;
-              return -1;
-            };
-            var cells = [];
-            for (var r3 = 0; r3 < 13; r3++) {
-              var toks3 = (rows[r3] || '').trim().split(/\s+/);
-              for (var c3 = 0; c3 < 17; c3++) {
-                var t3 = parseInt(toks3[c3] || '20', 16);
-                if (isNaN(t3)) continue;
-                var w = arenaCollisionMap(t3);
-                if (w >= 0) cells.push({ r: r3, c: c3, v: w });
-              }
-            }
-            var BC = null;
-            try { BC = window.BBCollision || null; } catch (e3) {}
-            if (BC && cells.length) {
-              var pack = { game: 'bb2-recomp', kind: 'collision-pack', stage: -1, table: { base: 115072, stride: 128, rows: 13, cols: 17 }, cells: cells, notes: 'arena-unified ' + cells.length + ' cells' };
-              var detected = -1, detectedHit = -1;
-              try {
-                var bases = BC.BASE_TABLES || null;
-                if (bases) {
-                  for (var s = 0; s < 8; s++) {
-                    var bt = bases[s];
-                    if (!bt) continue;
-                    var hit = 0;
-                    for (var rr = 0; rr < 13; rr++) for (var cc = 0; cc < 17; cc++) {
-                      var a = 115072 + rr * 128 + cc * 2;
-                      var cur = (e2.bb_dbg_wram_byte(a) & 255) | ((e2.bb_dbg_wram_byte(a + 1) & 255) << 8);
-                      if (cur === bt[rr][cc]) hit++;
-                    }
-                    if (hit > detectedHit) { detectedHit = hit; detected = s; }
-                  }
-                }
-              } catch (e6) {}
-              var applied = 0;
-              try { applied = BC.applyPack(e2, pack) || 0; } catch (e4) {}
-              var msg = 'wrote ' + n + ' tiles + collision ' + applied + '/' + cells.length;
-              if (detected >= 0 && detectedHit >= 200) {
-                pack.stage = detected;
-                try { BC.stagePack(pack); } catch (e5) {}
-                msg += ' (stage ' + detected + ' auto-staged, match ' + detectedHit + '/221)';
-              } else {
-                msg += ' (stage detect ' + detected + ':' + detectedHit + '/221, manual re-apply per round)';
-              }
-              if (info) info.textContent = msg;
-            }
-          } catch (eCollision) { if (info) info.textContent += ' (collision skipped)'; }
-        } catch (err2) { if (info) info.textContent = 'apply failed'; }
+          var now = session();
+          if (!snapshot || snapshot.ex !== now.ex || snapshot.round !== now.round || snapshot.stage !== now.stage)
+            throw Error('dump the current round before editing');
+          var updates = window.BBCollision.editArena(now, snapshot.cells, box.value);
+          updates.forEach(function (cell) { snapshot.cells[cell.r][cell.c] = cell; });
+          report(updates.length ? 'applied ' + updates.length + ' local edits (kept for this arena)' : 'no changes');
+        } catch (err) { report(err.message); }
+      });
+      if (clear) clear.addEventListener('click', function () {
+        if (window.BBCollision) window.BBCollision.clearArena();
+        snapshot = null;
+        report('layout cleared for future rounds; current round unchanged');
       });
     })();
 

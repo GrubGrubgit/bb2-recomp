@@ -146,10 +146,11 @@
     </div>
     <div class="devSec">
       <h3>Arena editor (battle layout)</h3>
-      <div class="hint">13 rows of 17 two-digit hex tile values. Dump fills it from the live match; Apply writes tile bytes to WRAM at 0x1A0C0 (palette kept). Proven headless; effect shows after a frame or two.</div>
+      <div class="hint">Dump a live local round, then change ordinary cells to 20 (floor) or 02 (soft block). Apply keeps unedited cells intact and repeats your edits on later rounds of this arena.</div>
       <textarea id="arenaBox" rows="13" style="width:100%;max-width:860px;height:200px;font:12px/1.4 monospace;"></textarea>
       <div class="row"><button class="bbBtn sm" id="arenaDumpBtn">dump current</button>
       <button class="bbBtn sm" id="arenaApplyBtn">apply to match</button>
+      <button class="bbBtn sm" id="arenaClearBtn">clear for next round</button>
       <code id="arenaInfo">13x17 tile grid @0x1A0C0</code></div>
     </div>
     <div class="devSec">

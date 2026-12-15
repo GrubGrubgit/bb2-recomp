@@ -82,6 +82,12 @@ static unsigned comV, timeV, batV, cntV, gbV;
 static unsigned blkV, itmV, sudV;
 static unsigned sqzStage;
 static unsigned applyWait, lastC02, stableN, roundLive;
+static unsigned arenaRound;
+void bb_arena_begin_round(void) { ++arenaRound; }
+/* Existing arena-settle gate plus the native initializer, not OAM alone. */
+unsigned bb_arena_round(void) {
+  return !takeover && roundLive ? arenaRound : 0u;
+}
 static unsigned timerSeen, sudWait;
 static unsigned gateArmed, prevLive;
 static const char *BLK_LBL[4] = {"FULL", "MED", "MIN", "OPEN"};
@@ -494,6 +500,7 @@ void bb_menu_init(void) {
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u;
   comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
+  arenaRound = 0u;
   savedCur = 3u; pagelock = 0u; oamLow = 1u; topTick = 0u;
   m_hide();
 }

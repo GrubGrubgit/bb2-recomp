@@ -15,6 +15,7 @@
  */
 
 #include "cpu_state.h"
+#include "bb_menu.h"
 #include "common_cpu_infra.h"
 #include "snes/snes.h"
 #include "snes/cart.h"
@@ -163,6 +164,8 @@ void bb_romtrace_stop(void) { rt_on = 0; }
 void cpu_write8(CpuState *cpu, uint8 bank, uint16 addr, uint8 v) {
   uint32_t off;
   bb_real_cpu_write8(cpu, bank, addr, v);
+  // Last byte of the native round drop-pool sentinel. Observe only.
+  if (bank == 0x7eu && addr == 0x3cc9u && v == 0xffu) bb_arena_begin_round();
   if (wr_on && wr_offset((unsigned)bank, (unsigned)addr, &off)) {
     if (off >= wr_lo && off < wr_hi) {
       wr_wr_bins[off >> 8]++;
@@ -182,6 +185,7 @@ void cpu_write8(CpuState *cpu, uint8 bank, uint16 addr, uint8 v) {
 void cpu_write16(CpuState *cpu, uint8 bank, uint16 addr, uint16 v) {
   uint32_t off;
   bb_real_cpu_write16(cpu, bank, addr, v);
+  if (bank == 0x7eu && addr == 0x3cc8u && v == 0xffffu) bb_arena_begin_round();
   if (wr_on && wr_offset((unsigned)bank, (unsigned)addr, &off)) {
     if (off >= wr_lo && off < wr_hi) {
       wr_wr_bins[off >> 8]++;
