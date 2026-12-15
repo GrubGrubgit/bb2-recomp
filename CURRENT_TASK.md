@@ -859,3 +859,8 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Rebuild: out/bb2.wasm 700166 -> 700146, only pre-existing bb_wasm_api.c strcpy warning. launcher_verify03 GREEN: V1 state=1 panel-diff=18432 text-bright 1351 vs 29; V2 grey-ignore; V3 final-state=3 1ca5=04 (viewed: COM LEVEL 5 / BATTLE 3 / TIME 2:00 / G-BOMBER ON = bb_menu takeover screen); V4 overlay gone (done-vs-active diff 56743).
 - V1 px-sample note: px(84,4)=800e is fill ('S' glyph starts x+2) - sample point wrong, not a failure.
 - Open at release: bb_menu_takeover()=0 on SINGLE-mode options - confirm bb_menu arms/takes seats/stage there (needs ROM in page).
+
+## 2026-12-15 bb_menu takeover CONFIRMED on launcher-landed options (open item CLOSED)
+- Probe menu_arm_probe: launcher DONE at drive+1880; triple tb82=d2/tb84=98/spr=0c present; takeover 0 at d+0 (pre-DETECT_N=5 transient) -> takeover=1/is_open=1 from d+20, stable to d+600, glyphs=14/14. "takeover()=0" worry was just the 5-frame arm delay.
+- Probe menu_func2_probe (adaptive, 12f presses = single steps): game cursor 00->01->02->03; D on row3 -> custom row4 (cur=04); A -> seat0 latch 00->01 (viewed: seats row "1C"+2M 3M 4M, palette-6 highlight); D -> row5; R -> stage 00->01; S -> disarm (takeover=0, cur restored 03, seat/stage persist; viewed: STAGE 2 select with preview, custom rows restored).
+- Full chain: launcher menu -> 5-press drive -> OPTIONS -> bb_menu arms -> seats toggle -> stage select honors our stage. No code changes (probes only).
