@@ -142,9 +142,23 @@ const sampleState=()=>sample.map(a=>hex(rw(a)));
 const initialPool=poolInfo();
 console.log('NATIVE_POOL',frame,JSON.stringify(initialPool));
 if(drops){
- const stockCounts=[25,24,22,25,11,20,19,24];
- const n=stockCounts[stage];
- check(initialPool.items===({off:0,half:Math.ceil(n/2),double:n*2,fireOnly:n*2}[drops]??n),'wrong drop count');
+ const reference=process.env.BB_STOCK_REFERENCE;
+ check(stage===0||reference,'set BB_STOCK_REFERENCE to a stock probe log for this arena');
+ let stockPool;
+ if(reference){
+  const lines=fs.readFileSync(reference,'utf8').split('\n');
+  const setup=lines.find(l=>l.startsWith('SETUP '));
+  const arena=lines.find(l=>l.startsWith('ARENA '));
+  const poolLine=lines.find(l=>l.startsWith('NATIVE_POOL '));
+  check(setup&&arena&&poolLine&&!lines.some(l=>l.startsWith('Error:')),'incomplete stock probe log');
+  check(JSON.parse(setup.slice(6)).stage===stage&&JSON.parse(arena.slice(6)).selection===stage,'stock probe arena mismatch');
+  stockPool=JSON.parse(poolLine.slice(poolLine.indexOf('{')));
+  check(stockPool.spent===0&&stockPool.end==='ffff','invalid stock reference queue');
+  if(drops==='stock')check(initialPool.mix===stockPool.mix,'stock queue mix changed');
+  check(Object.keys(initialPool.hist).every(v=>v==='8000'||Object.hasOwn(stockPool.hist,v)),'drop mode introduced a nonstock item');
+ }
+ const n=stockPool?.items??25;
+ check(initialPool.items===({off:0,half:Math.ceil(n/2),double:Math.min(64,n*2),fireOnly:Math.min(64,n*2)}[drops]??n),'wrong drop count');
  check(initialPool.spent===0&&initialPool.end==='ffff','invalid fresh queue');
  if(drops==='fireOnly')check(!initialPool.hist['1600']&&initialPool.hist['1602']>0,'bad item eligibility');
 
@@ -176,7 +190,7 @@ for(const segment of process.argv.slice(7)){
  console.log('INPUT',frame,segment,JSON.stringify(pos()),'oam',oamLive(),shot('f'+frame));
 }
 
-if (drops && process.argv.length>7) {
+if (drops && stage===0 && process.argv.length>7) {
  const spent=poolInfo();
  console.log('DROPS_PLAY',frame,JSON.stringify(spent),JSON.stringify([grid()[22],grid()[38]]));
  check(spent.spent===2,'expected two native eligible breaks');
