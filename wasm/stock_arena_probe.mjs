@@ -25,6 +25,8 @@ function t12(){ return (ex.bb_dbg_wram_byte(0x5e12)&0xff)|((ex.bb_dbg_wram_byte(
 
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
+const setupIdle=Number(process.env.BB_SETUP_IDLE||0);
+if(!Number.isInteger(setupIdle)||setupIdle<0||setupIdle>1000)throw Error("invalid BB_SETUP_IDLE");
 const stage=Number(process.argv[4]), out=process.argv[5], offset=Number(process.argv[6]||0);
 if (!Number.isInteger(stage)||stage<0||stage>7||!out||!Number.isInteger(offset)||offset<0||offset>1000) throw Error('usage: node stock_arena_probe.mjs WASM ROM STAGE OUTPUT_DIR [idle frames]');
 fs.mkdirSync(out,{recursive:true});
@@ -33,8 +35,28 @@ const rw=a=>rb(a)|(rb(a+1)<<8);
 const hex=x=>x.toString(16).padStart(4,'0');
 const hash=x=>createHash('sha256').update(x).digest('hex').slice(0,16);
 const seats=()=>Array.from({length:4},(_,i)=>rb(0x14050+i*2));
+// Optional BB_TRACE=first-last:hexLo-hexHi (comma-separated); WRAM ranges are half-open.
+const trace=(process.env.BB_TRACE||'').split(',').filter(Boolean).map(s=>{
+ const m=/^(\d+)-(\d+):([0-9a-f]+)-([0-9a-f]+)$/i.exec(s);
+ if(!m)throw Error('BB_TRACE expects first-last:hexLo-hexHi');
+ const w=[+m[1],+m[2],parseInt(m[3],16),parseInt(m[4],16)];
+ if(w[0]>w[1]||w[2]>=w[3]||w[3]>0x20000)throw Error('invalid BB_TRACE range');
+ return w;
+});
+const traceFile=trace.length?fs.openSync(join(out,'access.tsv'),'w'):null;
+function traceStart(f){
+ const w=trace.find(w=>f>=w[0]&&f<=w[1]);
+ if(w){ex.bb_wlog_clear();ex.bb_wlog_start(0,0,w[2],w[3]);}
+ return w;
+}
+function traceEnd(f){
+ ex.bb_wlog_stop();const n=ex.bb_wlog_len();
+ if(n===8192)console.log('TRACE_RING_FULL',f);
+ let text='';for(let i=0;i<n;i++)text += [f,ex.bb_wlog_kind(i),hex(ex.bb_wlog_off(i)),hex(ex.bb_wlog_val(i)),hex(ex.bb_wlog_pc(i))].join('\t')+'\n';
+ fs.writeSync(traceFile,text);
+}
 let frame=0;
-function run(n,pad=0,seat=0){for(let i=0;i<n;i++){for(let k=0;k<5;k++)ex.bb_set_pad(k,k===seat?pad:0);ex.bb_run_frame();frame++;}}
+function run(n,pad=0,seat=0){for(let i=0;i<n;i++){for(let k=0;k<5;k++)ex.bb_set_pad(k,k===seat?pad:0);const w=traceStart(frame+1);ex.bb_run_frame();frame++;if(w)traceEnd(frame);}}
 function tap(p){run(5,p);run(125);}
 function check(ok,why){if(!ok)throw Error('f'+frame+' '+why);}
 function shot(tag){const bytes=mem().subarray(ex.bb_video_ptr(),ex.bb_video_ptr()+256*224*4);const rgb=Buffer.alloc(256*224*3);for(let i=0,j=0;i<bytes.length;i+=4,j+=3){rgb[j]=bytes[i];rgb[j+1]=bytes[i+1];rgb[j+2]=bytes[i+2];}fs.writeFileSync(join(out,tag+'.ppm'),Buffer.concat([Buffer.from('P6\n256 224\n255\n'),rgb]));return hash(rgb);}
@@ -51,16 +73,20 @@ tap(0x20);check(ex.bb_menu_myrow()===5,'stage row');
 for(let i=0;i<8&&(rb(0x1ccd)&7)!==stage;i++)tap(0x80);
 check((rb(0x1ccd)&7)===stage,'wrong displayed stage latch');
 console.log('SETUP',JSON.stringify({stage,frame,seats:seats(),image:shot('setup')}));
-tap(8);run(350);tap(8);run(300+offset);
+run(setupIdle);tap(8);run(350);tap(8);run(300+offset);
 shot('first-live-check');
 for(let i=0;i<8&&(!pos().every(Boolean)||!(ex.bb_menu_dbg9()&4096));i++){run(60);shot('wait-'+frame);}
 console.log('LIVE',JSON.stringify({positions:pos(),sprites:oamLive(),rules:D()}));
 check(pos().every(Boolean)&&(ex.bb_menu_dbg9()&4096),'expected four visible human seats and a live round');
+const sample=(process.env.BB_SAMPLE||'').split(',').filter(Boolean).map(s=>parseInt(s,16));
+if(sample.some(a=>!Number.isInteger(a)||a<0||a>0x1fffe))throw Error("invalid BB_SAMPLE offset");
+const sampleState=()=>sample.map(a=>hex(rw(a)));
 const init=grid();
-console.log('ARENA',JSON.stringify({stage,frame,offset,selection:rb(0x1ccd)&7,positions:pos(),defaults:D(),image:shot('arena'),map:hash(JSON.stringify(init))}));
+if(sample.length)console.log('MEM',frame,JSON.stringify(sampleState()));
+console.log('ARENA',JSON.stringify({stage,frame,offset,setupIdle,selection:rb(0x1ccd)&7,positions:pos(),defaults:D(),image:shot('arena'),map:hash(JSON.stringify(init))}));
 for(let r=0;r<13;r++)console.log(r,init.slice(r*17,r*17+17).map(a=>a.map(hex).join('/')).join(' '));
 // Optional explicit input segments seat:mask(hex):frames, with event telemetry.
-let last=init,lastCount=rb(0x80f1);
+let last=init,lastCount=rb(0x80f1),lastSample=sampleState();
 for(const segment of process.argv.slice(7)){
  const [seat,mask,n]=segment.split(':');
  for(let i=0;i<Number(n);i++){
@@ -68,7 +94,8 @@ for(const segment of process.argv.slice(7)){
   const cur=grid();
   for(let j=0;j<cur.length;j++)if(cur[j].some((v,k)=>v!==last[j][k]))console.log('CELL',frame,Math.floor(j/17),j%17,last[j].map(hex).join('/'),cur[j].map(hex).join('/'));
   const count=rb(0x80f1);if(count!==lastCount)console.log('P1_BOMBS',frame,lastCount,count);
-  last=cur;lastCount=count;
+  const values=sampleState();if(values.some((v,k)=>v!==lastSample[k]))console.log('MEM',frame,JSON.stringify(values));
+  last=cur;lastCount=count;lastSample=values;
  }
  console.log('INPUT',frame,segment,JSON.stringify(pos()),'oam',oamLive(),shot('f'+frame));
 }
