@@ -115,7 +115,7 @@ check((rb(0x1ccd)&7)===stage,'wrong displayed stage latch');
 console.log('SETUP',JSON.stringify({stage,frame,seats:seats(),image:shot('setup')}));
 const drops=process.env.BB_DROPS;
 if (drops) {
- const modes={stock:20,off:21,half:22,double:23,weighted:40,fireOnly:19};
+ const modes={stock:340,off:341,half:342,double:343,weighted:360,fireOnly:339,speedOff:276,fullOff:84,speedDouble:404,fullDouble:596};
  check(Object.hasOwn(modes,drops),'invalid BB_DROPS mode');
  tap(0x400);check(ex.bb_menu_page()===4,'L should wrap to PG4');
  if(drops==='off'||drops==='half'||drops==='double'||drops==='fireOnly') {
@@ -126,6 +126,11 @@ if (drops) {
  if(drops==='weighted'||drops==='fireOnly') {
    tap(0x20);tap(drops==='weighted'?0x80:0x40);
    if(drops==='weighted'){tap(0x20);tap(0x80);}
+ }
+ if(['speedOff','speedDouble','fullOff','fullDouble'].includes(drops)){
+   const speed=drops.startsWith('speed');
+   if(speed){tap(0x20);tap(0x20);tap(0x20);}else tap(0x10);
+   tap(drops.endsWith('Off')?0x40:0x80);
  }
  check(ex.bb_menu_drop_settings()===modes[drops],'wrong DROPS settings');
  shot('drops');
@@ -162,12 +167,23 @@ if(drops){
  check(initialPool.spent===0&&initialPool.end==='ffff','invalid fresh queue');
  if(drops==='fireOnly')check(!initialPool.hist['1600']&&initialPool.hist['1602']>0,'bad item eligibility');
 
+ if(drops==='speedOff')check(!initialPool.hist['1622'],'Speed Up still eligible');
+ if(drops==='fullOff')check(stockPool?.hist['1606']&&!initialPool.hist['1606'],'Full Fire OFF needs an arena with stock Full Fire');
+ if(drops==='speedDouble')check(initialPool.hist['1622']>5,'Speed Up weight did not increase its stock Arena 1 count');
+ if(drops==='fullDouble')check(stockPool?.hist['1606']&&initialPool.hist['1606']>stockPool.hist['1606'],'Full Fire weight did not increase its stock count');
  const cap=ex.bb_net_need(), ptr=ex.malloc(cap), sz=ex.bb_net_save(ptr,cap);
  check(sz>0,'drop settings snapshot save');
  const before=ex.bb_menu_drop_settings();
- ex.bb_menu_drop_settings_restore(before===20?21:20);
+ ex.bb_menu_drop_settings_restore(before===340?341:340);
  check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===before,'drop settings snapshot restore');
  check(poolInfo().ordered===initialPool.ordered,'drop queue changed on restore');
+ const prefix=mem().subarray(ptr,ptr+8);
+ check(prefix[4]===2&&prefix[5]===(before&255)&&prefix[6]===(before>>8),'wrong drop snapshot header');
+ prefix[6]=255;
+ check(ex.bb_net_load(ptr,sz)===0&&ex.bb_menu_drop_settings()===before,'accepted invalid drop bits');
+ prefix[4]=1;prefix[5]=21;prefix[6]=0;
+ check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===341,'legacy drop weights did not default to 1X');
+ ex.bb_menu_drop_settings_restore(before);
  ex.free(ptr);
 }
 if(custom){check(custom==="noop" || (stage===0 && ["edit","stock"].includes(custom)),"BB_CUSTOM_ARENA expects noop on any stage, or edit/stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}
@@ -218,4 +234,30 @@ if ((custom && custom!=="noop") || process.env.BB_DROPS_RESET==='1') {
  check((custom!=='edit'||mapCell()==='1820/0000/1820'),'expected staging, collision and BG2 after rebuild');
  if(initialPool.items>0)check(poolInfo().ordered!==initialPool.ordered,'expected fresh queue order');
  if(!drops||drops==='stock'||drops==='off')check(poolInfo().mix===initialPool.mix,'unexpected next-round pool mix');
+}
+
+if(process.env.BB_ITEM_FIXTURE==='1'){
+ check(stage===0&&!custom&&!drops&&process.argv.length<=7,'item fixture needs unmodified Arena 1 setup');
+ const codes=[0x1600,0x1602,0x1604,0x1606,0x160a,0x160e,0x1622,0x1624,0x1626,0x1628,0x162a];
+ const cap=ex.bb_net_need(), ptr=ex.malloc(cap);
+ // Place the bomb normally and branch just before it breaks the walls.
+ for(const [mask,n] of [[0x80,80],[0,8],[0x100,30],[0x40,75],[0x20,65]])run(n,mask);
+ check(poolInfo().spent===0,'branched too late');
+ const rootFrame=frame, sz=ex.bb_net_save(ptr,cap);check(sz>0,'fixture snapshot failure');
+ for(const code of codes){
+  check(ex.bb_net_load(ptr,sz)===1,'fixture restore');frame=rootFrame;
+  // Isolate one chosen item in the second eligible break, not a test of stock frequencies.
+  for(const [i,value] of [[0,0x8000],[1,code]]){ex.bb_dbg_wram_set(0x3c48+i*2,value&255);ex.bb_dbg_wram_set(0x3c49+i*2,value>>8);}
+  run(5,0x20);run(120);check(grid()[22][0]===code&&grid()[22][1]===0x44,'native drop missing '+hex(code));shot('item-'+hex(code));
+  run(75,0x10);run(25,0x80);
+  const bytes=()=>Array.from({length:256},(_,i)=>rb(0x8000+i));
+  let picked=false;
+  for(let i=0;i<24;i++){
+   const a=bytes();run(1,0x80);
+   if(grid()[22][1]===0){const b=bytes();console.log('PICKUP',hex(code),frame,JSON.stringify(a.flatMap((v,j)=>v===b[j]?[]:[[hex(0x8000+j),v,b[j]]])));picked=true;break;}
+  }
+  check(picked,'native pickup missing '+hex(code));
+  run(15,0x40);const x=pos()[0]?.[0];run(10,0x40);console.log('MOVE',hex(code),x,pos()[0]?.[0]);
+ }
+ ex.free(ptr);
 }

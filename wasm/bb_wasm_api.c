@@ -347,18 +347,23 @@ static unsigned long bb_net_write(unsigned data_ptr, unsigned long cap, int veri
              : RtlRollbackSaveToMemory(p+BB_NET_PREFIX, cap-BB_NET_PREFIX);
   if (!n) return 0;
   p[0]='B'; p[1]='B'; p[2]='2'; p[3]='D';
-  p[4]=1; p[5]=(unsigned char)bb_menu_drop_settings(); p[6]=0; p[7]=0;
+  unsigned rules = bb_menu_drop_settings();
+  p[4]=2; p[5]=(unsigned char)rules; p[6]=(unsigned char)(rules >> 8); p[7]=0;
   return n + BB_NET_PREFIX;
 }
 unsigned long bb_net_bound(void) { return RtlRollbackSnapshotBound() + BB_NET_PREFIX; }
 unsigned long bb_net_save(unsigned p, unsigned long cap) { return bb_net_write(p, cap, 0); }
 int bb_net_load(unsigned data_ptr, unsigned long n) {
   const unsigned char *p = (const unsigned char *)(size_t)data_ptr;
-  unsigned rules = 20u;
+  unsigned rules = BB_DROP_DEFAULT;
   if (!p) return 0;
   if (n >= BB_NET_PREFIX && p[0]=='B' && p[1]=='B' && p[2]=='2' && p[3]=='D') {
-    if (p[4]!=1 || p[6] || p[7] || !bb_menu_drop_settings_valid(p[5])) return 0;
-    rules=p[5]; p+=BB_NET_PREFIX; n-=BB_NET_PREFIX;
+    if (p[7]) return 0;
+    if (p[4]==1 && p[5]<64u && !p[6]) rules=(BB_DROP_DEFAULT & ~63u) | p[5];
+    else if (p[4]==2) rules=p[5] | ((unsigned)p[6]<<8);
+    else return 0;
+    if (!bb_menu_drop_settings_valid(rules)) return 0;
+    p+=BB_NET_PREFIX; n-=BB_NET_PREFIX;
   }
   if (!RtlRollbackLoadFromMemory(p, n)) return 0;
   bb_menu_drop_settings_restore(rules);

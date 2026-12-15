@@ -79,7 +79,10 @@ static unsigned tk_frames;
 static unsigned sel;
 static unsigned page;
 static unsigned prow[NPAGES];
-static unsigned dropRate, dropBomb, dropFire;
+static unsigned dropRate;
+static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u};
+#define DROP_COUNT (sizeof(dropCode) / sizeof(dropCode[0]))
+static unsigned dropWeight[DROP_COUNT];
 static unsigned comV, timeV, batV, cntV, gbV;
 static unsigned blkV, itmV, sudV;
 static unsigned sqzStage;
@@ -113,11 +116,22 @@ static void ram_set(unsigned off, unsigned v) {
   if (off >= 0x20000u) return;
   g_ram[off & 0x1FFFFu] = (unsigned char)(v & 0xFFu);
 }
-unsigned bb_menu_drop_settings(void) { return dropRate | (dropBomb << 2) | (dropFire << 4); }
-int bb_menu_drop_settings_valid(unsigned v) { return v < 64u && ((v >> 2) & 3u) < 3u && (v >> 4) < 3u; }
+unsigned bb_menu_drop_settings(void) {
+  unsigned i, v = dropRate;
+  for (i = 0; i < DROP_COUNT; ++i) v |= dropWeight[i] << (2u + 2u*i);
+  return v;
+}
+int bb_menu_drop_settings_valid(unsigned v) {
+  unsigned i;
+  if (v >> (2u + 2u*DROP_COUNT)) return 0;
+  for (i = 0; i < DROP_COUNT; ++i) if (((v >> (2u + 2u*i)) & 3u) == 3u) return 0;
+  return 1;
+}
 void bb_menu_drop_settings_restore(unsigned v) {
+  unsigned i;
   if (!bb_menu_drop_settings_valid(v)) return;
-  dropRate = v & 3u; dropBomb = (v >> 2) & 3u; dropFire = v >> 4;
+  dropRate = v & 3u;
+  for (i = 0; i < DROP_COUNT; ++i) dropWeight[i] = (v >> (2u + 2u*i)) & 3u;
 }
 
 static unsigned drop_random(unsigned *seed) {
@@ -132,7 +146,7 @@ static void drop_pool_ready(CpuState *cpu, uint32_t pc) {
   unsigned i, n = 0, mass = 0, seed = 2166136261u, count;
   unsigned short bag[128], next[64];
   (void)cpu; (void)pc;
-  if (!dropRate && dropBomb == 1u && dropFire == 1u) return;
+  if (bb_menu_drop_settings() == BB_DROP_DEFAULT) return;
   if (ram_get(0x3cc8) != 255u || ram_get(0x3cc9) != 255u) return;
   for (i = 0; i < 64u; ++i) {
     unsigned a = 0x3c48u + 2u*i;
@@ -141,7 +155,8 @@ static void drop_pool_ready(CpuState *cpu, uint32_t pc) {
     if (v == 0x8000u) continue;
     if (!v || v >= 0x8000u) return;
     ++n;
-    w = v == 0x1600u ? dropBomb : v == 0x1602u ? dropFire : 1u;
+    w = 1u;
+    for (unsigned j = 0; j < DROP_COUNT; ++j) if (v == dropCode[j]) { w = dropWeight[j]; break; }
     while (w--) bag[mass++] = (unsigned short)v;
   }
   count = dropRate == 1u ? 0u : dropRate == 2u ? (n+1u)/2u : dropRate == 3u ? 2u*n : n;
@@ -521,17 +536,21 @@ static void m_redraw(void) {
   if (page == 4u) {
     static const char *const rates[] = {"STOCK", "OFF", "HALF", "2X"};
     static const char *const weights[] = {"OFF", "1X", "2X"};
-    unsigned a = prow[4] == 0u ? M_ACC : M_LIT;
-    unsigned b = prow[4] == 1u ? M_ACC : M_LIT;
-    unsigned f = prow[4] == 2u ? M_ACC : M_LIT;
-    unsigned x, y;
+    static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE"};
+    unsigned row = prow[4], first = row < 3u ? 0u : row - 2u, x, y, i;
     for (y = 0; y < 45u; ++y)
       for (x = 8u; x < 152u; ++x)
         m_px[y * M_PW + x] = 0x94a5u;
-    m_text(16, 2, "RATE", a); m_text(104, 2, rates[dropRate], a);
-    m_text(16, 13, "BOMB UP", b); m_text(104, 13, weights[dropBomb], b);
-    m_text(16, 24, "FIRE UP", f); m_text(104, 24, weights[dropFire], f);
+    for (i = first; i < first + 3u; ++i) {
+      unsigned color = i == row ? M_ACC : M_LIT;
+      int line = 2 + 11 * (int)(i-first);
+      m_text(16, line, names[i], color);
+      m_text(104, line, i ? weights[dropWeight[i-1u]] : rates[dropRate], color);
+    }
     m_text(16, 35, "PG4 DROPS L R", M_LIT);
+    m_draw_glyph(120, 35, m_glyph((char)('1' + row)), M_ACC);
+    for (i = 0; i < 7u; ++i) m_px[(36u+i)*M_PW+134u-i] = M_LIT;
+    m_draw_glyph(136, 35, m_glyph('5'), M_LIT);
     return;
   }
   m_text(16, 2, "COUNT", (prow[2] == 0u) ? M_ACC : M_LIT);
@@ -557,7 +576,7 @@ static void arm_takeover(void) {
   unsigned w;
   takeover = 1; stable = 0; mylock = 0; tk_frames = 0; sel = 0;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u;
-  bb_menu_drop_settings_restore(20u);
+  bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
   pagelock = 0u; savedCur = 3u;
   comV = ram_get(W_COM) & 15u; if (comV > 8u) comV = 8u;
   timeV = ram_get(W_TIME) & 15u; if (timeV > 4u) timeV = 1u;
@@ -581,7 +600,7 @@ void bb_menu_init(void) {
   takeover = 0; stable = 0; prev_held = 0; mylock = 0; tk_frames = 0;
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u;
-  bb_menu_drop_settings_restore(20u);
+  bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
   comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
   arenaRound = 0u;
   savedCur = 3u; pagelock = 0u; oamLow = 1u; topTick = 0u;
@@ -659,7 +678,7 @@ void bb_menu_tick(unsigned held0) {
   if (edge & (PAD_UP | PAD_DOWN)) {
     int d = (edge & PAD_DOWN) ? 1 : -1;
     if (page > 0u) {
-      unsigned nr = (page == 2u) ? 2u : 3u;
+      unsigned nr = page == 4u ? 1u + DROP_COUNT : page == 2u ? 2u : 3u;
       prow[page] = (unsigned)(((int)prow[page] + d + (int)nr) % (int)nr);
       return;
     }
@@ -687,8 +706,7 @@ void bb_menu_tick(unsigned held0) {
         else { sudV = sudV ? 0u : 1u; }
       } else {
         if (prow[4] == 0u) dropRate = wrap_add(dropRate, 0u, 3u, d);
-        else if (prow[4] == 1u) dropBomb = wrap_add(dropBomb, 0u, 2u, d);
-        else dropFire = wrap_add(dropFire, 0u, 2u, d);
+        else { unsigned i = prow[4]-1u; dropWeight[i] = wrap_add(dropWeight[i], 0u, 2u, d); }
       }
       mylock = CUSTOM_LOCK;
       return;
