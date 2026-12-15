@@ -1,7 +1,8 @@
 #ifndef BB_MENU_H
 #define BB_MENU_H
 
-/* v5 compact two-row take-over: rows 0-3 stock, row 4 seats, row 5 stage */
+/* v7 paged settings: PG0 battle (seats/stage), PG1 rules (com/time/battle),
+ * PG2 bombs (count/gbomber); L/R flip pages; round-service grants bomb count */
 
 #ifdef __cplusplus
 extern "C" {
@@ -23,6 +24,7 @@ unsigned bb_menu_cursor(void);
 unsigned bb_menu_takeover(void);
 unsigned bb_menu_myrow(void);
 unsigned bb_menu_sel(void);
+unsigned bb_menu_page(void);
 unsigned bb_menu_glyphs(void);
 unsigned bb_menu_px(unsigned x, unsigned y);
 unsigned bb_menu_frames(void);

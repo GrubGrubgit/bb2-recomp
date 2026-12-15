@@ -874,3 +874,13 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - round_soak 8400f rerun as soak2.log via nohup (prior run finished soak_end.ppm but stdout lost).
 - Gamepad verdict: shell maps gamepad i to seat i with standard bits (A=0x100 bomb etc., keyboard/touch consistent); engine bb_set_pad takes slots 0-4; multitap absent so seats 2+ (and pad1 in-round per cage56) fall back to COM. Blocked on multitap emulation, NOT a mapping bug.
 - soak2 RESULT (log ~/.../wasm/soak2.log, 17 lines): boot rc=0, launcher DONE drive+1880, 14 samples to s+8400, oam=8 stable (both bombers live), one round-transition blip s+6600 (oam=128, recovered to 8), video hash live throughout. DONE round_soak_probe (no crash). No hang, no OOM, engine stable over full 2:20 round window.
+
+## 2026-12-15 settings-pages v7 (L/R flip, MORE options rows)
+- Verbatim user req: "More settings rows on the battle setup ... anything you can find that could be configured. Make new pages for them ... Change pages with L and R".
+- Discovery (all headless, real wasm+ROM): L/R (0x400/0x800) fully inert on options screen (lr_menu_probe: identical WRAM hash across L/R presses) - free for paging, as user guessed.
+- Stock mappings (render-proved): COM (1ca5) 0-8 = LEVEL 1-9; BATTLE (1ca7) 0-4 = first-to 1-5; TIME (1ca9) 0=1:00,1=2:00,2=3:00,3=5:00,4=INF-symbol (strip screenshots); G-BOMBER (1cab) 0=OFF,1=ON, 2+ = OOB render garbage (byteback: no write-back, render alias - never expose).
+- Match timer hunt: 5e08/5e0e/5e12/5e1e tick ~1/70f but WOBBLE (not monotonic; red herring, not the timer). Frame counters at 0x32/0x36 (+1/f). TIME4 round: timer bytes stay 00, video frozen while idle, but P1 DRIVES FINE at +1500f (oam36: e72 24,40->216,40 same as stock ctrl) - INF is a live no-timer match, EXPOSED.
+- COUNT: 80f1 grant works (count_grant: 03->02 on place; c5: 05->04). Stock refill targets 1 (c5 postfuse 01), so round-service re-grants (top-up when bomb-free && below setting). Exposed 1-5.
+- v7 build 705170 (rc=0, pre-existing warning only): 3 pages (PG0 BATTLE seats/stage, PG1 RULES com/time/battle, PG2 BOMBS count/gbomber), L/R flip w/ 20f lock, W_CUR park 7 on custom pages, CUSTOM_LOCK 30f, new glyphs 0/9/:/F, strip 256x48 w/ bottom titles, round-service grant+topup (PPU_bgTilemapAdr BG2 bomb scan), abi 8, bb_menu_page export.
+- v7_verify GREEN: pages flip both ways, cursor restore, COM/TIME/GBOMB stock bytes written (06/02/00), round 80f1=03 granted.
+- OPEN: genuine time-up unobserved (COM kills idle P1 first in every run; t0 4/4 deterministic kills at 6000f; COM1/GBOFF still kills at 2100f). Mass batch (12x TIME0-clean) running to catch an expiry; SUDDEN setting design gated on it. PG3 ARENA (blocks/items/sudden) next.
