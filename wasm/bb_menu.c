@@ -1,17 +1,15 @@
-/* BB2 expanded battle setup menu - v5 compact 2-row BG-map take-over.
+/* BB2 expanded battle setup menu - v6 overlay rows.
  *
- * The menu IS the stock options screen, expanded. No framebuffer overlay,
- * no chord, no shell button, no sprites, no CHR/CGRAM uploads.
+ * The menu IS the stock options screen, expanded with two custom rows
+ * drawn as a host-composited ExtraObject pixel strip (transparent
+ * background: pixels without bit15 are skipped by the composer). VRAM
+ * map writes proved unfit beyond the panel border (the game repaints
+ * road/wall cells, so only a few cells survive) - hence pixels.
  *
- * Custom rows are BG1 map words referencing the game font already in BG
- * CHR (byte-matched at arm, never uploaded). The game never writes our
- * cells, so they persist in live VRAM, enter the next field-start
- * snapshot, and draw from the baseline. Text high bits are sampled from
- * a live value word; the active selection gets palette 6.
- *
- * Layout (below the stock panel, proven visible by bbox + ASCII shots):
- * row 4 SEATS: 1M 2M 3M 4M across cols 2-12 (value follows label).
- * row 5 STAGE: T digit at cols 2/4.
+ * Layout (grey wall below the stock panel, screen-space):
+ * row "SEATS 1M 2M 3M 4M" + row "STAGE d", full-word labels, own 8x8
+ * font (same art as the launcher). Selected seat / stage digit get the
+ * accent color; seat letters follow the latch (MAN/COM).
  *
  * Detector: options triple (tb82 D2, tb84 98, spr-row 12) stable 5 frames.
  * Rows 0-3 pass nav to the game. Row 4: Left/Right moves seat selection
@@ -20,8 +18,7 @@
  * wraps to 4). Bytes: 7E:14050+2N seat latch, 7E:1CCD stage. 1CCB hides
  * the game cursor on rows 4-5. While custom-active seat-0 pads are zeroed
  * so held directions cannot fight 1CCB. Start passes through (game exits
- * to stage select), restoring map + CUR 3 when custom. 120f lockout on
- * custom actions. No freeze (stock parity).
+ * to stage select). 120f lockout on custom actions. No freeze (stock parity).
  */
 #include "common_cpu_infra.h"
 #include "common_rtl.h"
@@ -209,6 +206,186 @@ static void restore_rows(void) {
     for (c = 0; c < SAVE_W; c++)
       vram_wwrite(MAP_BASE + (unsigned)DRAW_ROW[m] * 32u + c, saved[m][c]);
 }
+/* v6 overlay: pixel strip + own font (same art as the launcher). */
+#define M_PX 0
+#define M_PY 154
+#define M_PW 256
+#define M_PH 24
+
+#define M_LIT 0xFFFFu
+#define M_ACC 0xFFE0u
+
+static unsigned short m_px[M_PW * M_PH];
+static PpuExtraObject m_obj;
+
+static const char *M_G[29][8] = {
+{ /* 0 space */
+"........","........","........","........",
+"........","........","........","........" },
+{ /* 1 '1' */
+"...##...","..###...","...##...","...##...",
+"...##...","...##...","...##...",".######." },
+{ /* 2 '2' */
+"..####..",".#....#.","......#.",".....#..",
+"....#...","...#....","..#.....",".######." },
+{ /* 3 '3' */
+".#####..","......#.","......#.","...###..",
+"......#.","......#.",".#....#.",".#####.." },
+{ /* 4 '4' */
+"....##..","...#.#..","..#..#..",".#...#..",
+".#######",".....#..",".....#..",".....#.." },
+{ /* 5 '>' */
+".#......","..#.....","...#....","....#...",
+"....#...","...#....","..#.....",".#......" },
+{ /* 6 'A' */
+"...##...","..#..#..",".#....#.",".#....#.",
+".######.",".#....#.",".#....#.",".#....#." },
+{ /* 7 'B' */
+".#####..",".#....#.",".#....#.",".#####..",
+".#....#.",".#....#.",".#....#.",".#####.." },
+{ /* 8 'C' */
+"..####..",".#....#.",".#......",".#......",
+".#......",".#......",".#....#.","..####.." },
+{ /* 9 'D' */
+".#####..",".#....#.",".#....#.",".#....#.",
+".#....#.",".#....#.",".#....#.",".#####.." },
+{ /* 10 'E' */
+".######.",".#......",".#......",".#####..",
+".#......",".#......",".#......",".######." },
+{ /* 11 'G' */
+"..####..",".#....#.",".#......",".#..###.",
+".#....#.",".#....#.",".#....#.","..###..." },
+{ /* 12 'I' */
+".######.","...##...","...##...","...##...",
+"...##...","...##...","...##...",".######." },
+{ /* 13 'K' */
+".#....#.",".#...#..",".#..#...",".###....",
+".#..#...",".#...#..",".#....#.",".#....#." },
+{ /* 14 'L' */
+".#......",".#......",".#......",".#......",
+".#......",".#......",".#......",".######." },
+{ /* 15 'M' */
+".#....#.",".##..##.",".#.##.#.",".#.##.#.",
+".#....#.",".#....#.",".#....#.",".#....#." },
+{ /* 16 'N' */
+".#....#.",".##...#.",".##...#.",".#.#..#.",
+".#..#.#.",".#...##.",".#...##.",".#....#." },
+{ /* 17 'O' */
+"..####..",".#....#.",".#....#.",".#....#.",
+".#....#.",".#....#.",".#....#.","..####.." },
+{ /* 18 'P' */
+".#####..",".#....#.",".#....#.",".#....#.",
+".#####..",".#......",".#......",".#......" },
+{ /* 19 'R' */
+".#####..",".#....#.",".#....#.",".#####..",
+".#..#...",".#...#..",".#....#.",".#....#." },
+{ /* 20 'S' */
+"..####..",".#....#.",".#......","..####..",
+"......#.","......#.",".#....#.","..####.." },
+{ /* 21 'T' */
+".######.","...##...","...##...","...##...",
+"...##...","...##...","...##...","...##..." },
+{ /* 22 'U' */
+".#....#.",".#....#.",".#....#.",".#....#.",
+".#....#.",".#....#.",".#....#.","..####.." },
+{ /* 23 'X' */
+".#....#.",".#....#.","..#..#..","...##...",
+"...##...","..#..#..",".#....#.",".#....#." },
+{ /* 24 '5' */
+"..####..",".#......",".#......",".#####..",
+"......#.","......#.",".#....#.","..####.." },
+{ /* 25 'X' */
+".#....#.",".#....#.","..#..#..","...##...",
+"...##...","..#..#..",".#....#.",".#....#." },
+{ /* 26 '6' */
+"..####..",".#....#.",".#......",".#####..",
+".#....#.",".#....#.",".#....#.","..####.." },
+{ /* 27 '7' */
+".######.","......#.",".....#..","....#...",
+"...#....","...#....","...#....","...#...." },
+{ /* 28 '8' */
+"..####..",".#....#.",".#....#.","..####..",
+".#....#.",".#....#.",".#....#.","..####.." }
+};
+
+static int m_glyph(char ch) {
+  if (ch == ' ') return 0;
+  if (ch >= '1' && ch <= '4') return (int)(ch - '1') + 1;
+  if (ch == '5') return 24;
+  if (ch == '6') return 26;
+  if (ch == '7') return 27;
+  if (ch == '8') return 28;
+  if (ch == '>') return 5;
+  switch (ch) {
+  case 'A': return 6; case 'B': return 7; case 'C': return 8;
+  case 'D': return 9; case 'E': return 10; case 'G': return 11;
+  case 'I': return 12; case 'K': return 13; case 'L': return 14;
+  case 'M': return 15; case 'N': return 16; case 'O': return 17;
+  case 'P': return 18; case 'R': return 19; case 'S': return 20;
+  case 'T': return 21; case 'U': return 22; case 'X': return 25;
+  default: return -1;
+  }
+}
+
+static void m_draw_glyph(int x0, int y0, int gi, unsigned color) {
+  int r, x;
+  if (gi < 0) return;
+  for (r = 0; r < 8; r++) {
+    const char *row = M_G[gi][r];
+    for (x = 0; x < 8; x++) {
+      if (row[x] == '#') {
+        int px = x0 + x, py = y0 + r;
+        if (px >= 0 && px < (int)M_PW && py >= 0 && py < (int)M_PH)
+          m_px[(unsigned)py * M_PW + (unsigned)px] = (unsigned short)color;
+      }
+    }
+  }
+}
+
+static void m_text(int x0, int y0, const char *s, unsigned color) {
+  int i;
+  for (i = 0; s[i]; i++)
+    m_draw_glyph(x0 + i * 8, y0, m_glyph(s[i]), color);
+}
+
+static void m_show(void) {
+  if (!g_ppu) return;
+  m_obj.x = (int32_t)M_PX;
+  m_obj.y = (int32_t)M_PY;
+  m_obj.width = (uint16_t)M_PW;
+  m_obj.height = (uint16_t)M_PH;
+  m_obj.stride = (uint16_t)M_PW;
+  m_obj.priority = 3u;
+  m_obj.math = 0u;
+  m_obj.oamSlot = 0u;
+  m_obj.order = 1u;
+  m_obj.pixels = m_px;
+  PpuSetExtraObjects(g_ppu, &m_obj, 1u);
+}
+
+static void m_hide(void) {
+  if (!g_ppu) return;
+  PpuSetExtraObjects(g_ppu, (const PpuExtraObject *)0, 0u);
+}
+
+static void m_redraw(void) {
+  unsigned n;
+  int s;
+  unsigned myrow = ram_get(W_CUR) & 7u;
+  unsigned stage = ram_get(W_STAGE) & 7u;
+  for (n = 0u; n < (unsigned)(M_PW * M_PH); n++) m_px[n] = 0u;
+  m_text(16, 2, "SEATS", M_LIT);
+  for (s = 0; s < 4; s++) {
+    unsigned acc = (myrow == 4u && (unsigned)s == sel) ? M_ACC : M_LIT;
+    int x = 64 + s * 24;
+    m_draw_glyph(x, 2, m_glyph((char)('1' + s)), acc);
+    m_draw_glyph(x + 8, 2, m_glyph((ram_get(W_SEAT0 + (unsigned)s * 2u) & 1u) ? 'C' : 'M'), acc);
+  }
+  m_text(16, 13, "STAGE", M_LIT);
+  m_draw_glyph(64, 13, m_glyph((char)('1' + (int)stage)), (myrow == 5u) ? M_ACC : M_LIT);
+}
+
+
 static void arm_takeover(void) {
   unsigned w;
   takeover = 1; stable = 0; mylock = 0; tk_frames = 0; sel = 0;
@@ -217,15 +394,18 @@ static void arm_takeover(void) {
   w = vram_word(SAMPLE_WORD);
   text_hi = (w & 0xFC00u) ? (w & 0xFC00u) : 0x1000u;
   save_rows();
+  m_show();
 }
 static void disarm_takeover(void) {
   restore_rows();
+  m_hide();
   takeover = 0; stable = 0;
 }
 
 void bb_menu_init(void) {
   takeover = 0; stable = 0; prev_held = 0; mylock = 0; tk_frames = 0;
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
+  m_hide();
 }
 void bb_menu_load_font(const unsigned char *rom, int rom_len) {
   (void)rom; (void)rom_len;
@@ -241,6 +421,7 @@ unsigned bb_menu_takeover(void) { return (unsigned)takeover; }
 unsigned bb_menu_myrow(void) { return ram_get(W_CUR) & 7u; }
 unsigned bb_menu_sel(void) { return sel; }
 unsigned bb_menu_glyphs(void) { return (unsigned)glyphs_resolved(); }
+unsigned bb_menu_px(unsigned x, unsigned y) { if (x >= (unsigned)M_PW || y >= (unsigned)M_PH) return 0xFFFFu; return m_px[y * (unsigned)M_PW + x]; }
 unsigned bb_menu_frames(void) { return tk_frames; }
 unsigned bb_menu_gtile(unsigned gi) {
   if (gi >= 57u) return 0xFFFFu;
@@ -302,27 +483,7 @@ unsigned bb_menu_game_pad(int seat, unsigned raw) {
 }
 
 void bb_menu_postsim(void) {
-  unsigned s, myrow;
-  unsigned hi_idle, hi_act;
   if (!takeover || !g_ppu) return;
   tk_frames++;
-  myrow = ram_get(W_CUR) & 7u;
-  hi_idle = text_hi;
-  hi_act = (text_hi & 0xE000u) | 0x1800u;
-  for (s = 0; s < 4u; s++) {
-    unsigned hi = (myrow == 4u && sel == s) ? hi_act : hi_idle;
-    unsigned wi = MAP_BASE + (unsigned)DRAW_ROW[0] * 32u + DRAW_COL + s * 3u;
-    int lab = bg_tile[27u + s];
-    int val = (ram_get(W_SEAT0 + s * 2u) & 1u) ? bg_tile[0] : bg_tile[2];
-    if (lab >= 0) vram_wwrite(wi, hi | (unsigned)lab);
-    if (val >= 0) vram_wwrite(wi + 1u, hi | (unsigned)val);
-  }
-  {
-    unsigned hi = (myrow == 5u) ? hi_act : hi_idle;
-    unsigned wi = MAP_BASE + (unsigned)DRAW_ROW[1] * 32u + DRAW_COL;
-    int lab = bg_tile[11];
-    int val = bg_tile[27u + (ram_get(W_STAGE) & 7u)];
-    if (lab >= 0) vram_wwrite(wi, hi | (unsigned)lab);
-    if (val >= 0) vram_wwrite(wi + 2u, hi | (unsigned)val);
-  }
+  m_redraw();
 }

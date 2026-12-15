@@ -864,3 +864,12 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 - Probe menu_arm_probe: launcher DONE at drive+1880; triple tb82=d2/tb84=98/spr=0c present; takeover 0 at d+0 (pre-DETECT_N=5 transient) -> takeover=1/is_open=1 from d+20, stable to d+600, glyphs=14/14. "takeover()=0" worry was just the 5-frame arm delay.
 - Probe menu_func2_probe (adaptive, 12f presses = single steps): game cursor 00->01->02->03; D on row3 -> custom row4 (cur=04); A -> seat0 latch 00->01 (viewed: seats row "1C"+2M 3M 4M, palette-6 highlight); D -> row5; R -> stage 00->01; S -> disarm (takeover=0, cur restored 03, seat/stage persist; viewed: STAGE 2 select with preview, custom rows restored).
 - Full chain: launcher menu -> 5-press drive -> OPTIONS -> bb_menu arms -> seats toggle -> stage select honors our stage. No code changes (probes only).
+
+## 2026-12-15 digit-verify + v6d closeout
+- Lineup already 2/3/4/5 in L_G + entries (device bb_launcher.c 187-190); overlay rows labeled SEATS/STAGE (bb_menu v6, own font, ExtraObject strip).
+- ov_ascii_probe on out/bb2.wasm 702181: ROW1 reads SEATS 1M 2M 3M 4M exact; stage rows st=5/6/7 render digit art 6/7/8 exact (M_G 26/27/28 + m_glyph 24/26/27/28 mapping correct).
+- Prior 6/7/8-swapped suspicion was a probe-output misread: the digit cell is index 6 of rowText(16,13,7) (x=64, after STAGE + gap), and it matches. NO art bug, NO rebuild for this.
+- Exports verified in wasm: bb_launcher_state, bb_menu_takeover, bb_menu_px, bb_menu_glyphs, bb_menu_sel, bb_menu_cursor all present. Build logs carry only the pre-existing strcpy warning.
+- coltest 4/4 + unify (map 12/12, detect 221 virgin + 220 blast-tolerant, apply 17/17) GREEN on v6d 702181.
+- round_soak 8400f rerun as soak2.log via nohup (prior run finished soak_end.ppm but stdout lost).
+- Gamepad verdict: shell maps gamepad i to seat i with standard bits (A=0x100 bomb etc., keyboard/touch consistent); engine bb_set_pad takes slots 0-4; multitap absent so seats 2+ (and pad1 in-round per cage56) fall back to COM. Blocked on multitap emulation, NOT a mapping bug.

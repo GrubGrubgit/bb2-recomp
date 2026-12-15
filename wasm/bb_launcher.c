@@ -9,9 +9,9 @@
  *
  * Entries (data-driven table; only BB2 has a built pack, rest greyed):
  *   1 SUPER BOMBERMAN 2   (selectable)
- *   2 SUPER BOMBERMAN 1   (NO PACK greyed)
- *   3 SUPER BOMBERMAN 3   (greyed)
- *   4 SUPER BOMBERMAN 4   (greyed)
+ *   2 SUPER BOMBERMAN 3   (NO PACK greyed)
+ *   3 SUPER BOMBERMAN 4   (greyed)
+ *   4 SUPER BOMBERMAN 5   (greyed)
  * Up/Down moves, A/Start confirms BB2, B cancels to stock title.
  * BB2 select -> scripted relative autodrive (S,D,S,S,S with proven gaps)
  * lands directly on the battle setup (options) screen, then DONE forever
@@ -53,7 +53,7 @@ static unsigned l_lastpad;
 static unsigned short l_px[L_PW * L_PH];
 static PpuExtraObject l_obj;
 
-static const char *L_G[24][8] = {
+static const char *L_G[26][8] = {
 { /* 0 space */
 "........","........","........","........",
 "........","........","........","........" },
@@ -123,7 +123,10 @@ static const char *L_G[24][8] = {
 { /* 22 'U' */
 ".#....#.",".#....#.",".#....#.",".#....#.",
 ".#....#.",".#....#.",".#....#.","..####.." },
-{ /* 23 'X' */
+{ /* 24 '5' */
+"..####..",".#......",".#......",".#####..",
+"......#.","......#.",".#....#.","..####.."},
+{ /* 25 'X' */
 ".#....#.",".#....#.","..#..#..","...##...",
 "...##...","..#..#..",".#....#.",".#....#." }
 };
@@ -131,6 +134,7 @@ static const char *L_G[24][8] = {
 static int l_glyph(char ch) {
   if (ch == ' ') return 0;
   if (ch >= '1' && ch <= '4') return (int)(ch - '1') + 1;
+  if (ch == '5') return 24;
   if (ch == '>') return 5;
   switch (ch) {
   case 'A': return 6; case 'B': return 7; case 'C': return 8;
@@ -138,7 +142,7 @@ static int l_glyph(char ch) {
   case 'I': return 12; case 'K': return 13; case 'L': return 14;
   case 'M': return 15; case 'N': return 16; case 'O': return 17;
   case 'P': return 18; case 'R': return 19; case 'S': return 20;
-  case 'T': return 21; case 'U': return 22; case 'X': return 23;
+  case 'T': return 21; case 'U': return 22; case 'X': return 25;
   default: return -1;
   }
 }
@@ -181,9 +185,9 @@ static void l_redraw(void) {
   unsigned n;
   static const char *names[4] = {
     "1 SUPER BOMBERMAN 2",
-    "2 SUPER BOMBERMAN 1",
-    "3 SUPER BOMBERMAN 3",
-    "4 SUPER BOMBERMAN 4"
+    "2 SUPER BOMBERMAN 3",
+    "3 SUPER BOMBERMAN 4",
+    "4 SUPER BOMBERMAN 5"
   };
   for (n = 0u; n < (unsigned)(L_PW * L_PH); n++) l_px[n] = (unsigned short)L_FILL;
   l_px_text(4, "SELECT GAME", 0);

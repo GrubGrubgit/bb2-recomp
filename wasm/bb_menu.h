@@ -24,6 +24,7 @@ unsigned bb_menu_takeover(void);
 unsigned bb_menu_myrow(void);
 unsigned bb_menu_sel(void);
 unsigned bb_menu_glyphs(void);
+unsigned bb_menu_px(unsigned x, unsigned y);
 unsigned bb_menu_frames(void);
 unsigned bb_menu_gtile(unsigned gi);
 
