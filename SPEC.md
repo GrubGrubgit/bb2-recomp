@@ -13,10 +13,27 @@ Status distinctions: **Verified** means the stated test passed, not that a publi
 | LOCAL-1 | Four independent human battle seats via multitap; retain MAN/COM selection. | Verified port-2 multitap and seats P1–P4 from WASM input through live guest movement, using device test wasm/multitap_probe.mjs. Five hardware slots do not imply five battle seats. Physical controller enumeration/mapping and reconnect on release clients remain open. Older claim that multitap was absent is superseded. |
 | NET-1 | Online lobby and rollback are original core scope, not a stretch goal. Reuse established lobby/rollback architecture; no requirement for the user to host a new server. | Partial: device save/load/resim and two-instance agreement, shell loopback, lobby wiring, desync checks and guarded save-state path have recorded tests. Live two-client create/join/launch/play, COM-filled slots, reconnect or failure handling, and frame budget on release clients are not signed off. |
 | EDIT-1 | Custom arena editor, including collision and reusable stage data. | Partial: device notes record live layout/collision mapping and arena+collision integration. End-to-end author, export/import, and replay on a release build not signed off. |
-| EDIT-2 | Custom stage gimmicks. | Partial: device notes and wasm/arena_format.md record trigger and behavior research. Do not equate gimmick probes with a verified authoring-to-play workflow. |
+| EDIT-2 | Custom stage gimmicks. | Incomplete: device notes and wasm/arena_format.md record trigger and behavior research. A finished gimmick editor has not been demonstrated. Any earlier DONE claim for the editor is superseded. |
 | EDIT-3 | Custom graphics, including tile and palette changes. | Partial: wasm/www/bb_gfx.js and the recorded v1 editor/pack work exist. Verify edit, persistence/export/import and in-match application on the current shipped bundle. |
 | EDIT-4 | Custom powerups. | Partial: wasm/www/bb_powerups.js, bb_soak.js and recorded device/headless framework tests exist. Current public build authoring and live-play acceptance remain open. |
 | LAUNCH-1 | In-game launcher styled around BB2, with BB2/3/4/5 listed, unavailable packs disabled, and direct entry into the selected game's battle setup. No BB1. | Verified device BB2 route and 2–5 lineup; only BB2 is enabled. Full presentation acceptance, including launcher audio, is not recorded. Later game packs and launcher re-theming are deferred; no single-player work. |
+
+## Expanded battle setup — menu inventory
+
+L/R changes pages. On the option rows, the D-pad moves the cursor or changes values; on SEATS, left/right picks a seat and A toggles MAN/COM.
+
+| Page | Rows and values in the current build |
+| --- | --- |
+| PG0 BATTLE | SEATS: P1–P4, MAN/COM; STAGE: 1–8. |
+| PG1 RULES | COM LEVEL: 1–9; TIME: 1:00, 2:00, 3:00, 5:00, INF; BATTLE: first to 1–5 wins. These are stock settings exposed on this page. |
+| PG2 BOMBS | COUNT: 1–5 starting bombs; G-BOMBER: OFF/ON (stock setting). |
+| PG3 ARENA | BLOCKS: FULL/MED/MIN/OPEN; ITEMS: ALL/SOME/NONE (SOME is stock); SUDDEN: OFF/ON (custom squeeze). |
+
+## Pending — acceptance requested 2026-12-15
+
+1. **Natural sudden death (BTL-2).** Check unmodified stock battle settings for a native sudden-death option or short-timer trigger. Let the shortest stock timed round expire through normal play with survivors; document the stock result. Then run the expanded menu at TIME=1:00 and SUDDEN=ON through the normal UI with no timer or WRAM writes. Capture the countdown, squeeze and round result; compare with OFF. Earlier forced expiry isolated the timer and squeeze after idle players died before timeout. It does not establish the natural countdown path, nor rule out a native setting. Use human-controlled surviving seats rather than rerunning the idle COM test.
+2. **Live two-client netplay (NET-1).** Use two independent headless-browser contexts or separate profiles, not two tabs sharing storage and not loopback. Use the same release build on both, load each ROM locally, and exercise the target's real transport: host/create, join, seat, launch, independent movement/bombs on both clients, and match completion. Record artifact hash, URL/transport, rollback/desync evidence and exact failures per target. Local/simulated cases cannot close this gate.
+3. **Editor workflows (EDIT-1 through EDIT-4).** For each of arena (including collision), graphics, powerup and stage gimmick, make a recognizable change through the authoring UI, save/export or share it, reload/import in a separate clean session, and play a match proving the intended effect. Record which step fails or is missing and finish missing paths before sign-off. In particular, stage gimmick research is not a done editor.
 
 ## Release acceptance — separate from device verification
 

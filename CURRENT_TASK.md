@@ -906,3 +906,29 @@ Video (Mode 1; BG1 map VRAM word 0x4000, CHR 0x0000; BG2 map 0x5000):
 > Well dude you are the project maintainer maintaining the docs and keeping the project on track and everything recorded and accounted for is part of your permanent ongoing instructions for this project. Why have you not been doing it
 
 The active requirements and evidence are maintained in [SPEC.md](SPEC.md). This file remains the dated work log; older status claims do not override the spec or newer evidence.
+
+## 2026-12-15 user correction — record before acting
+
+> "The arena rules change live gameplay and collision, not just visuals. "
+>
+> I still don't even know what you actually put into that expanded menu shit.
+>
+> "and sudden-death cases were only tested with injected state or forced expiry"
+>
+> Why. You can literally start a match on sudden death mode by setting the timer to something low or some shit like that. I'm almost positive it's something you can set in the normal game settings.
+>
+> "Online has a working rollback core and loopback tests, but no verified live two-client match on a release build"
+>
+> I thought I've repeatedly told you to do this multiple fucking times now. Are you telling me you're too retarded to figure out how to launch two isolated browser instances? Pretty fucking sure you can get some kind of private browsing window in a fucking headless browser my guy.
+>
+> "Arena, graphics, and powerup tools have working pieces, but none has a verified create → save/share → load → play workflow on the current release"
+>
+> Well that seems pretty retarded don't you think?
+>
+> "Stage gimmicks are closer to research and behavior probes than a finished editor."
+>
+> Then why would you tell me that shit is done.
+>
+> So obviously more shit needs to be done. Don't just fucking jump in and start doing it, fucking record it first.
+
+Recorded menu inventory and pending acceptance gates in SPEC.md. This change is documentation only; no testing or implementation started for this batch.
