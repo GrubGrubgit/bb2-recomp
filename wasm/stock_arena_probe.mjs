@@ -16,7 +16,7 @@ var ex = new WebAssembly.Instance(mod,{env:env}).exports;
 if (ex.__wasm_call_ctors) ex.__wasm_call_ctors();
 var mem = function(){ return new Uint8Array(ex.memory.buffer); };
 var rp = ex.malloc(romBuf.length+64); mem().set(romBuf,rp);
-ex.bb_boot(rp,romBuf.length);
+if(ex.bb_boot(rp,romBuf.length)!==0)throw Error("boot failed");
 function step(pad,n){ for(var i=0;i<n;i++){ ex.bb_set_pad(0,pad); ex.bb_set_pad(1,0); ex.bb_run_frame(); } }
 function press(pad){ step(pad,15); step(0,150); }
 function D(){ var v = ex.bb_menu_dbg9()>>>0; return "blk="+(v&15)+" itm="+((v>>4)&15)+" sud="+((v>>8)&15)+" live="+((v>>12)&1)+" wait="+((v>>13)&1)+" sqz="+((v>>14)&7); }
@@ -68,7 +68,7 @@ function pos(){const out=[[],[],[],[]];for(let i=0;i<128;i++){const p=ex.bb_dbg_
 const custom=process.env.BB_CUSTOM_ARENA;
 let arenaAfterFrame=()=>{};
 function pool(){return Array.from({length:65},(_,i)=>rw(0x3c48+2*i));}
-function poolInfo(){const p=pool();return {ordered:hash(JSON.stringify(p)),mix:hash(JSON.stringify(p.slice().sort((a,b)=>a-b))),spent:p.filter(v=>v===0).length,items:p.filter(v=>v>0&&v<0x8000).length,head:p.slice(0,4).map(hex),end:hex(p[64])};}
+function poolInfo(){const p=pool();return {ordered:hash(JSON.stringify(p)),mix:hash(JSON.stringify(p.slice().sort((a,b)=>a-b))),spent:p.filter(v=>v===0).length,items:p.filter(v=>v>0&&v<0x8000).length,head:p.slice(0,4).map(hex),hist:Object.fromEntries([...new Set(p)].sort((a,b)=>a-b).map(v=>[hex(v),p.filter(x=>x===v).length])),end:hex(p[64])};}
 function mapCell(){return grid()[2*17+4].map(hex).join('/');}
 function applyEditor(){
  const nodes=Object.fromEntries(['netStartBtn','netStopBtn','netConnBtn','netListBtn','netCreateBtn','netJoinBtn','netLaunchBtn','arenaDumpBtn','arenaApplyBtn','arenaBox','arenaInfo'].map(id=>[id,{dataset:{},events:{},addEventListener(n,f){this.events[n]=f;}}]));
@@ -113,6 +113,24 @@ tap(0x20);check(ex.bb_menu_myrow()===5,'stage row');
 for(let i=0;i<8&&(rb(0x1ccd)&7)!==stage;i++)tap(0x80);
 check((rb(0x1ccd)&7)===stage,'wrong displayed stage latch');
 console.log('SETUP',JSON.stringify({stage,frame,seats:seats(),image:shot('setup')}));
+const drops=process.env.BB_DROPS;
+if (drops) {
+ const modes={stock:20,off:21,half:22,double:23,weighted:40,fireOnly:19};
+ check(Object.hasOwn(modes,drops),'invalid BB_DROPS mode');
+ tap(0x400);check(ex.bb_menu_page()===4,'L should wrap to PG4');
+ if(drops==='off'||drops==='half'||drops==='double'||drops==='fireOnly') {
+   if(drops==='off')tap(0x80);
+   if(drops==='half'){tap(0x80);tap(0x80);}
+   if(drops==='double'||drops==='fireOnly')tap(0x40);
+ }
+ if(drops==='weighted'||drops==='fireOnly') {
+   tap(0x20);tap(drops==='weighted'?0x80:0x40);
+   if(drops==='weighted'){tap(0x20);tap(0x80);}
+ }
+ check(ex.bb_menu_drop_settings()===modes[drops],'wrong DROPS settings');
+ shot('drops');
+ tap(0x800);check(ex.bb_menu_page()===0&&ex.bb_menu_myrow()===5,'R should restore PG0 stage cursor');
+}
 run(setupIdle);tap(8);run(350);tap(8);run(300+offset);
 shot('first-live-check');
 for(let i=0;i<8&&(!pos().every(Boolean)||!(ex.bb_menu_dbg9()&4096));i++){run(60);shot('wait-'+frame);}
@@ -121,7 +139,23 @@ check(pos().every(Boolean)&&(ex.bb_menu_dbg9()&4096),'expected four visible huma
 const sample=(process.env.BB_SAMPLE||'').split(',').filter(Boolean).map(s=>parseInt(s,16));
 if(sample.some(a=>!Number.isInteger(a)||a<0||a>0x1fffe))throw Error("invalid BB_SAMPLE offset");
 const sampleState=()=>sample.map(a=>hex(rw(a)));
-const initialPool=custom?poolInfo():null;
+const initialPool=poolInfo();
+console.log('NATIVE_POOL',frame,JSON.stringify(initialPool));
+if(drops){
+ const stockCounts=[25,24,22,25,11,20,19,24];
+ const n=stockCounts[stage];
+ check(initialPool.items===({off:0,half:Math.ceil(n/2),double:n*2,fireOnly:n*2}[drops]??n),'wrong drop count');
+ check(initialPool.spent===0&&initialPool.end==='ffff','invalid fresh queue');
+ if(drops==='fireOnly')check(!initialPool.hist['1600']&&initialPool.hist['1602']>0,'bad item eligibility');
+
+ const cap=ex.bb_net_need(), ptr=ex.malloc(cap), sz=ex.bb_net_save(ptr,cap);
+ check(sz>0,'drop settings snapshot save');
+ const before=ex.bb_menu_drop_settings();
+ ex.bb_menu_drop_settings_restore(before===20?21:20);
+ check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===before,'drop settings snapshot restore');
+ check(poolInfo().ordered===initialPool.ordered,'drop queue changed on restore');
+ ex.free(ptr);
+}
 if(custom){check(custom==="noop" || (stage===0 && ["edit","stock"].includes(custom)),"BB_CUSTOM_ARENA expects noop on any stage, or edit/stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}
 const init=grid();
 if(sample.length)console.log('MEM',frame,JSON.stringify(sampleState()));
@@ -142,7 +176,13 @@ for(const segment of process.argv.slice(7)){
  console.log('INPUT',frame,segment,JSON.stringify(pos()),'oam',oamLive(),shot('f'+frame));
 }
 
-if (custom && custom!=="noop") {
+if (drops && process.argv.length>7) {
+ const spent=poolInfo();
+ console.log('DROPS_PLAY',frame,JSON.stringify(spent),JSON.stringify([grid()[22],grid()[38]]));
+ check(spent.spent===2,'expected two native eligible breaks');
+ if(drops==='off')check([22,38].every(i=>grid()[i][1]===0),'OFF break left a pickup');
+}
+if ((custom && custom!=="noop") || process.env.BB_DROPS_RESET==='1') {
  const spent=poolInfo();console.log('POOL_AFTER_CLEAR',frame,JSON.stringify(spent),mapCell());
  check(spent.spent===2,'expected two eligible clears before next round');
  if(custom==='edit'){const g=grid();check(g[3*17+4][0]===0x1600&&g[3*17+4][1]===0x44&&g[2*17+4][1]===0,'expected Bomb Up to move to farther block');}
@@ -155,13 +195,13 @@ if (custom && custom!=="noop") {
   const p=poolInfo(), pp=pos();
   const key=[p.ordered,p.spent,pp.map(Boolean).join(''),mapCell()].join('|');
   if(key!==last){console.log('ROUND_WATCH',frame,JSON.stringify(p),mapCell(),JSON.stringify(pp),D());last=key;}
-  if(p.spent===0&&p.items===25&&p.end==='ffff')reset=true;
+  if(p.spent===0&&p.items===initialPool.items&&p.end==='ffff')reset=true;
   if(reset&&pp.every(Boolean)&&(ex.bb_menu_dbg9()&4096)){players=true;break;}
  }
  check(reset&&players,'native round reset not observed');
  run(60);
  console.log('POOL_NEXT',frame,JSON.stringify(poolInfo()),mapCell(),JSON.stringify(pos()),shot('next-round'));
- check((custom==='stock'||mapCell()==='1820/0000/1820'),'expected staging, collision and BG2 after rebuild');
- check(poolInfo().ordered!==initialPool.ordered,'expected fresh queue order');
- check(poolInfo().mix===initialPool.mix,'next-round pool mix differs from base arena');
+ check((custom!=='edit'||mapCell()==='1820/0000/1820'),'expected staging, collision and BG2 after rebuild');
+ if(initialPool.items>0)check(poolInfo().ordered!==initialPool.ordered,'expected fresh queue order');
+ if(!drops||drops==='stock'||drops==='off')check(poolInfo().mix===initialPool.mix,'unexpected next-round pool mix');
 }
