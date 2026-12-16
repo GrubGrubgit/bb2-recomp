@@ -135,6 +135,54 @@ void bb_menu_drop_settings_restore(unsigned v) {
   for (i = 0; i < DROP_COUNT; ++i) dropWeight[i] = (v >> (2u + 2u*i)) & 3u;
 }
 
+unsigned bb_menu_loadout_settings(void) {
+  return cntV | (spdV << 4) | (rngV << 8) | (kickV << 16) | (punchV << 17);
+}
+int bb_menu_loadout_settings_valid(unsigned v) {
+  unsigned cnt = v & 7u, spd = (v >> 4) & 7u, rng = (v >> 8) & 15u;
+  if (v >> 18) return 0;
+  return cnt >= 1u && cnt <= 5u && spd >= 1u && spd <= 4u && rng >= 1u && rng <= 9u;
+}
+void bb_menu_loadout_settings_restore(unsigned v) {
+  if (!bb_menu_loadout_settings_valid(v)) return;
+  cntV = v & 7u; spdV = (v >> 4) & 7u; rngV = (v >> 8) & 15u;
+  kickV = (v >> 16) & 1u; punchV = (v >> 17) & 1u;
+}
+/* Unified host-settings pack for netplay launch sync (JS transports it as a
+   decimal string). Layout (48 bits): com 0-3, time 4-6, bat 7-9, cnt 10-12,
+   gb 13, spd 14-16, rng 17-20, kick 21, punch 22, blk 23-24, itm 25-26,
+   sud 27, drops 28-47. */
+unsigned long long bb_menu_settings_pack(void) {
+  unsigned long long v = 0;
+  v |= (unsigned long long)(comV & 15u);
+  v |= (unsigned long long)(timeV & 7u) << 4;
+  v |= (unsigned long long)(batV & 7u) << 7;
+  v |= (unsigned long long)(cntV & 7u) << 10;
+  v |= (unsigned long long)(gbV & 1u) << 13;
+  v |= (unsigned long long)(spdV & 7u) << 14;
+  v |= (unsigned long long)(rngV & 15u) << 17;
+  v |= (unsigned long long)(kickV & 1u) << 21;
+  v |= (unsigned long long)(punchV & 1u) << 22;
+  v |= (unsigned long long)(blkV & 3u) << 23;
+  v |= (unsigned long long)(itmV & 3u) << 25;
+  v |= (unsigned long long)(sudV & 1u) << 27;
+  v |= (unsigned long long)bb_menu_drop_settings() << 28;
+  return v;
+}
+void bb_menu_settings_apply(unsigned long long v) {
+  unsigned drops = (unsigned)(v >> 28);
+  unsigned lo = (unsigned)((v >> 10) & 7u) | ((unsigned)((v >> 14) & 7u) << 4) |
+              ((unsigned)((v >> 17) & 15u) << 8) | ((unsigned)((v >> 21) & 1u) << 16) |
+              ((unsigned)((v >> 22) & 1u) << 17);
+  if (v >> 48) return;
+  if (!bb_menu_loadout_settings_valid(lo) || !bb_menu_drop_settings_valid(drops)) return;
+  if ((v & 15u) > 8u || ((v >> 4) & 7u) > 4u || ((v >> 7) & 7u) > 4u) return;
+  comV = v & 15u; timeV = (v >> 4) & 7u; batV = (v >> 7) & 7u;
+  gbV = (v >> 13) & 1u; blkV = (v >> 23) & 3u; itmV = (v >> 25) & 3u; sudV = (v >> 27) & 1u;
+  bb_menu_loadout_settings_restore(lo);
+  bb_menu_drop_settings_restore(drops);
+}
+
 static unsigned drop_random(unsigned *seed) {
   unsigned v = *seed;
   v ^= v << 13; v ^= v >> 17; v ^= v << 5;

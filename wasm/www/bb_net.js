@@ -51,7 +51,7 @@
     displayName: 'P1',
     serverUrl: 'ws://netplay.retcomm.net:8765',
     relayUrl: '', // wss relay in front of the ws-only lobby; persisted to localStorage bbRelay
-    transport: 'direct', // direct | perchance | webrtc | peer (zero user server; rollback core shared)
+    transport: 'direct', pendingCfg: null, isHost: false, // direct | perchance | webrtc | peer (zero user server; rollback core shared)
     onLobbyList: null
   };
 
@@ -126,6 +126,7 @@
   Net.step = function (localPad, allLocal) {
     var ex = Net.ex;
     if (!ex || !Net.active) return null;
+    try { Net.applyPendingCfg(); } catch (e) {}
     var fr = Net.frame + 1;
     var idx = fr % Net.slots.length;
     var n = 0;
@@ -423,6 +424,7 @@
   // Guest: acceptOffer(code) -> send answer code back. Host: acceptAnswer(code). Inputs ride the DataChannel.
   Net.rtc = null; Net.rtcDc = null;
   Net.webrtcCreate = function () {
+    Net.isHost = true;
     return new Promise(function (resolve, reject) {
       var pc;
       try { pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); } catch (e) { reject(e); return; }
@@ -430,7 +432,7 @@
       var dc = pc.createDataChannel('inputs');
       Net.rtcDc = dc;
       dc.onmessage = function (ev) { try { Net.onRtcInput(JSON.parse(ev.data)); } catch (e) {} };
-      dc.onopen = function () { status('webrtc open (host)'); log('webrtc dc open'); };
+      dc.onopen = function () { status('webrtc open (host)'); log('webrtc dc open'); try { Net.sendCfg(); } catch (e) {} };
       pc.ondatachannel = function (ev) {
         Net.rtcDc = ev.channel;
         Net.rtcDc.onmessage = function (e2) { try { Net.onRtcInput(JSON.parse(e2.data)); } catch (e3) {} };
@@ -465,6 +467,7 @@
     try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify(h ? { f: frame, p: pads, h: h } : { f: frame, p: pads })); } catch (e) {}
   };
   Net.onRtcInput = function (m) {
+    if (m && m.cfg !== undefined) { Net.pendingCfg = String(m.cfg); log('cfg received (rtc)'); return; }
     if (!m || typeof m.f !== 'number' || !m.p) return;
     Net.remoteQueue[m.f] = m.p;
     for (var s = 0; s < 4; s++) { if (m.p[s] !== undefined) Net.lastRemote[s] = m.p[s]; }
@@ -487,6 +490,7 @@
     } else if (msg.op === 'create_ok' || msg.op === 'join_ok') {
       Net.lobbyId = msg.lobby_id || (msg.lobby && msg.lobby.lobby_id) || Net.lobbyId;
       log(msg.op + ' lobby=' + Net.lobbyId);
+      if (msg.op === 'create_ok') Net.isHost = true;
     } else if (msg.op === 'signal' || msg.op === 'relay') {
       // Phase C: seated input relay arrives here. Type values outside ICE 130-136.
       try { Net.onSignal(msg); } catch (e) {}
@@ -498,6 +502,8 @@
       if (typeof msg.f === "number" && msg.p) {
         try { Net.onRemoteInputs(msg.f | 0, msg.p.slice ? msg.p.slice(0, 4) : msg.p); } catch (e) {}
       }
+    } else if (msg.op === 'cfg') {
+      if (msg.v !== undefined) { Net.pendingCfg = String(msg.v); log('cfg received (relay)'); }
     } else if (msg.op === 'launch') {
       if (msg.lobby) Net.lobbyId = msg.lobby;
       try { Net.autoSeats2P(); } catch (e) {}
@@ -521,7 +527,7 @@
   };
   Net.joinLobby = function (id) { return Net.send({ op: 'join', lobby_id: id }); };
   Net.setSeat = function (seat) { return Net.send({ op: 'seat', lobby_id: Net.lobbyId, seat: seat }); };
-  Net.launch = function () { return Net.send({ op: 'launch', lobby_id: Net.lobbyId }); };
+  Net.launch = function () { Net.isHost = true; try { Net.sendCfg(); } catch (e) {} return Net.send({ op: 'launch', lobby_id: Net.lobbyId }); };
 
   // Phase C: incoming relayed inputs -> onRemoteInputs (2P: first remote seat).
   Net.remoteSeatOf = function (from) {
@@ -535,6 +541,7 @@
     var fr = -1, pad = 0, ok = false;
     try {
       var t = msg.text || '';
+      if (typeof t === 'string' && t.indexOf('cfg:') === 0) { Net.pendingCfg = t.slice(4); log('cfg received'); return; }
       if (typeof t === 'string' && t.indexOf('in:') === 0) {
         var parts = t.split(':');
         fr = parseInt(parts[1], 10) || 0; pad = parseInt(parts[2], 10) || 0; ok = true;
@@ -555,6 +562,32 @@
     Net.onRemoteInputs(fr, pads);
   };
 
+  // Host settings sync: pack all menu globals and send to peers on every
+  // transport. Receiver stores pendingCfg; Net.step applies it once the
+  // setup menu has armed (arm resets defaults, so applying earlier is lost).
+  Net.sendCfg = function () {
+    if (!Net.ex || !Net.isHost) return false;
+    var v = null;
+    try { v = String(Net.ex.bb_menu_settings_pack()); } catch (e) { return false; }
+    var any = false;
+    try { if (Net.ws && Net.ws.readyState === 1) { Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 201, text: 'cfg:' + v })); any = true; } } catch (e) {}
+    try { if (Net.psock) { Net.psock.send(JSON.stringify({ op: 'cfg', lobby: Net.lobbyId, v: v })); any = true; } } catch (e) {}
+    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') { Net.rtcDc.send(JSON.stringify({ cfg: v })); any = true; } } catch (e) {}
+    try { if (Net.peerConns) for (var pid in Net.peerConns) { try { Net.peerConns[pid].send('cfg:' + v); any = true; } catch (e) {} } } catch (e) {}
+    if (any) log('cfg sent');
+    return any;
+  };
+  Net.applyPendingCfg = function () {
+    if (!Net.pendingCfg || !Net.ex) return;
+    var tk = 0;
+    try { tk = Net.ex.bb_menu_takeover(); } catch (e) { tk = 0; }
+    if (!tk) return;
+    try {
+      Net.ex.bb_menu_settings_apply(BigInt(Net.pendingCfg));
+      log('cfg applied');
+    } catch (e) { log('cfg apply failed'); }
+    Net.pendingCfg = null;
+  };
   // Phase C: broadcast local input at 30 Hz on every OPEN transport.
   Net.sendInput = function (frame, pad) {
     var any = false;
@@ -750,6 +783,7 @@
     conn.on('error', function () { try { delete Net.peerConns[id]; } catch (e3) {} });
   }
   Net.peerHost = function (lobby, seat) {
+    Net.isHost = true;
     var lob = cleanLobby(lobby);
     return Net.peerCtor().then(function (P) {
       return new Promise(function (res, rej) {

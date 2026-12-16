@@ -201,12 +201,18 @@ if(drops){
  ex.bb_menu_drop_settings_restore(before===349524?349525:349524);
  check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===before,'drop settings snapshot restore');
  check(poolInfo().ordered===initialPool.ordered,'drop queue changed on restore');
- const prefix=mem().subarray(ptr,ptr+8);
- check(prefix[4]===3&&prefix[5]===(before&255)&&prefix[6]===((before>>8)&255)&&prefix[7]===((before>>16)&255),'wrong drop snapshot header');
+ const prefix=mem().subarray(ptr,ptr+12);
+ check(prefix[4]===4&&prefix[5]===(before&255)&&prefix[6]===((before>>8)&255)&&prefix[7]===((before>>16)&255),'wrong drop snapshot header');
+ const lo8=prefix[8]; prefix[8]=0;
+ check(ex.bb_net_load(ptr,sz)===0&&ex.bb_menu_drop_settings()===before,'accepted invalid loadout bits');
+ prefix[8]=lo8;
  prefix[6]=255;
  check(ex.bb_net_load(ptr,sz)===0&&ex.bb_menu_drop_settings()===before,'accepted invalid drop bits');
- prefix[4]=1;prefix[5]=21;prefix[6]=0;prefix[7]=0;
- check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===349525,'legacy drop weights did not default to 1X');
+ const ptr1=ex.malloc(cap); const m1=mem();
+ m1.set([0x42,0x42,0x32,0x44,1,21,0,0],ptr1);
+ m1.copyWithin(ptr1+8,ptr+12,ptr+sz);
+ check(ex.bb_net_load(ptr1,sz-4)===1&&ex.bb_menu_drop_settings()===349525,'legacy drop weights did not default to 1X');
+ ex.free(ptr1);
  ex.bb_menu_drop_settings_restore(before);
  ex.free(ptr);
 }

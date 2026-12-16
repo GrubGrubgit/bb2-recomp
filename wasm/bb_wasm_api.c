@@ -338,7 +338,7 @@ extern unsigned long RtlNetplaySnapshotHashedBytes(unsigned long size);
 extern void RtlSetSpeculativeFrame(int on);
 /* Include settings in rollback and verification; keep the runtime's
    un-hashed rollback residue at the end of the snapshot. */
-#define BB_NET_PREFIX 8u
+#define BB_NET_PREFIX 12u
 static unsigned long bb_net_write(unsigned data_ptr, unsigned long cap, int verify) {
   unsigned char *p = (unsigned char *)(size_t)data_ptr;
   unsigned long n;
@@ -348,7 +348,9 @@ static unsigned long bb_net_write(unsigned data_ptr, unsigned long cap, int veri
   if (!n) return 0;
   p[0]='B'; p[1]='B'; p[2]='2'; p[3]='D';
   unsigned rules = bb_menu_drop_settings();
-  p[4]=3; p[5]=(unsigned char)rules; p[6]=(unsigned char)(rules >> 8); p[7]=(unsigned char)(rules >> 16);
+  unsigned loadout = bb_menu_loadout_settings();
+  p[4]=4; p[5]=(unsigned char)rules; p[6]=(unsigned char)(rules >> 8); p[7]=(unsigned char)(rules >> 16);
+  p[8]=(unsigned char)loadout; p[9]=(unsigned char)(loadout >> 8); p[10]=(unsigned char)(loadout >> 16); p[11]=(unsigned char)(loadout >> 24);
   return n + BB_NET_PREFIX;
 }
 unsigned long bb_net_bound(void) { return RtlRollbackSnapshotBound() + BB_NET_PREFIX; }
@@ -356,6 +358,7 @@ unsigned long bb_net_save(unsigned p, unsigned long cap) { return bb_net_write(p
 int bb_net_load(unsigned data_ptr, unsigned long n) {
   const unsigned char *p = (const unsigned char *)(size_t)data_ptr;
   unsigned rules = BB_DROP_DEFAULT;
+  unsigned loadout = BB_LOADOUT_DEFAULT;
   if (!p) return 0;
   if (n >= BB_NET_PREFIX && p[0]=='B' && p[1]=='B' && p[2]=='2' && p[3]=='D') {
     if (p[4]==1) {
@@ -367,12 +370,15 @@ int bb_net_load(unsigned data_ptr, unsigned long n) {
       rules=(p[5] | ((unsigned)p[6]<<8)) | (BB_DROP_DEFAULT & ~1023u);
     }
     else if (p[4]==3) rules=p[5] | ((unsigned)p[6]<<8) | ((unsigned)p[7]<<16);
+    else if (p[4]==4) { rules=p[5] | ((unsigned)p[6]<<8) | ((unsigned)p[7]<<16); loadout=(unsigned)p[8] | ((unsigned)p[9]<<8) | ((unsigned)p[10]<<16) | ((unsigned)p[11]<<24); }
     else return 0;
     if (!bb_menu_drop_settings_valid(rules)) return 0;
-    p+=BB_NET_PREFIX; n-=BB_NET_PREFIX;
+    if (!bb_menu_loadout_settings_valid(loadout)) return 0;
+    { unsigned off = (p[4]==4) ? 12u : 8u; p+=off; n-=off; }
   }
   if (!RtlRollbackLoadFromMemory(p, n)) return 0;
   bb_menu_drop_settings_restore(rules);
+  bb_menu_loadout_settings_restore(loadout);
   return 1;
 }
 unsigned long bb_net_verify(unsigned p, unsigned long cap) { return bb_net_write(p, cap, 1); }

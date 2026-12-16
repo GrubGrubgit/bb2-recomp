@@ -343,6 +343,12 @@ self.onmessage = function (e) {
     pubsub.publish("bb2:" + ll, JSON.stringify({ op: "launch", lobby: ll }));
     return;
   }
+  if (msg.op === "cfg") {
+    var lc = String(msg.lobby || "").slice(0, 64);
+    if (!lc || !LOBBIES[lc] || !LOBBIES[lc].members[conn.id]) return;
+    pubsub.publish("bb2:" + lc, JSON.stringify({ op: "cfg", lobby: lc, v: String(msg.v || "").slice(0, 32) }));
+    return;
+  }
 };
 self.onclose = function (e) {
   try { for (var k in LOBBIES) { if (LOBBIES[k].members) delete LOBBIES[k].members[e.conn.id]; } } catch (err) {}

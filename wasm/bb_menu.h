@@ -12,9 +12,15 @@ void bb_menu_init(void);
 void bb_menu_load_font(const unsigned char *rom, int rom_len);
 int bb_menu_install_drop_hook(void);
 #define BB_DROP_DEFAULT 349524u
+#define BB_LOADOUT_DEFAULT 0x111u
 unsigned bb_menu_drop_settings(void);
 int bb_menu_drop_settings_valid(unsigned v);
 void bb_menu_drop_settings_restore(unsigned v);
+unsigned bb_menu_loadout_settings(void);
+int bb_menu_loadout_settings_valid(unsigned v);
+void bb_menu_loadout_settings_restore(unsigned v);
+unsigned long long bb_menu_settings_pack(void);
+void bb_menu_settings_apply(unsigned long long v);
 void bb_menu_tick(unsigned held0);
 unsigned bb_menu_game_pad(int seat, unsigned raw);
 void bb_menu_postsim(void);
