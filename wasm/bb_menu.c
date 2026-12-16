@@ -691,6 +691,45 @@ unsigned bb_menu_time(void) { return ram_get(0x1CA9u); }
 unsigned bb_menu_gbomber(void) { return ram_get(0x1CABu); }
 unsigned bb_menu_cursor(void) { return ram_get(W_CUR) & 7u; }
 unsigned bb_menu_takeover(void) { return (unsigned)takeover; }
+/* Netplay sync helpers (NET-1): distinct seats with a live player OAM entry
+   (tile/attr match mirrors the headless pos() probe), and the guest's
+   last-round winner. Guest bytes (batteries 29-31): 0x1cad == 1 while the
+   scoreboard is shown; 0x5c3e holds the winner seat index (0-based) written
+   at scoreboard time and persisting into the next round. The latch clears
+   whenever >=2 players are live (new round) and re-latches at scoreboard. */
+static unsigned winLatch = 0xFFFFFFFFu;
+unsigned bb_menu_players_live(void) {
+  unsigned e, seen = 0u, n = 0u;
+  if (!g_ppu) return 0u;
+  for (e = 0u; e < 128u; e++) {
+    unsigned w0 = (unsigned)g_ppu->oam[e * 2u];
+    unsigned w1 = (unsigned)g_ppu->oam[e * 2u + 1u];
+    if (w0 == 0u && w1 == 0u) continue;
+    if ((w0 & 0xFFu) == 255u && ((w0 >> 8) & 0xFFu) == 224u) continue;
+    if ((w1 & 0xF900u) != 0x2000u) continue;
+    seen |= 1u << ((w1 >> 9) & 3u);
+  }
+  while (seen) { n += seen & 1u; seen >>= 1; }
+  return n;
+}
+static void winner_tick(void) {
+  if (bb_menu_players_live() >= 2u) { winLatch = 0xFFFFFFFFu; return; }
+  if (winLatch == 0xFFFFFFFFu && ram_get(0x1cadu) == 1u) {
+    unsigned w = ram_get(0x5c3eu) & 3u;
+    if (ram_get(0x5c3eu) <= 3u) winLatch = w;
+  }
+}
+unsigned bb_menu_round_winner(void) { return winLatch; }
+/* True only during a running round: >=2 player sprites, setup menu closed,
+   and the round timer ticking (title/attract and menu screens have player
+   sprites but a zero timer). Netplay uses this for setup->live transition. */
+unsigned bb_menu_in_round(void) {
+  unsigned t;
+  if (takeover) return 0u;
+  if (bb_menu_players_live() < 2u) return 0u;
+  t = ram_get(W_T12) | (ram_get(W_T12 + 1u) << 8);
+  return t != 0u;
+}
 unsigned bb_menu_myrow(void) { return ram_get(W_CUR) & 7u; }
 unsigned bb_menu_sel(void) { return sel; }
 unsigned bb_menu_page(void) { return page; }
@@ -973,6 +1012,7 @@ static void round_service(void) {
 
 void bb_menu_postsim(void) {
   if (!g_ppu) return;
+  winner_tick();
   if (!takeover) { round_service(); return; }
   tk_frames++;
   m_redraw();

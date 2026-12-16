@@ -349,6 +349,18 @@ self.onmessage = function (e) {
     pubsub.publish("bb2:" + lc, JSON.stringify({ op: "cfg", lobby: lc, v: String(msg.v || "").slice(0, 32) }));
     return;
   }
+  if (msg.op === "sync") {
+    var ls = String(msg.lobby || "").slice(0, 64);
+    if (!ls || !LOBBIES[ls] || !LOBBIES[ls].members[conn.id]) return;
+    pubsub.publish("bb2:" + ls, JSON.stringify({ op: "sync", lobby: ls, c: msg.c | 0, seats: String(msg.seats || "").slice(0, 32) }));
+    return;
+  }
+  if (msg.op === "rdy") {
+    var lr = String(msg.lobby || "").slice(0, 64);
+    if (!lr || !LOBBIES[lr] || !LOBBIES[lr].members[conn.id]) return;
+    pubsub.publish("bb2:" + lr, JSON.stringify({ op: "rdy", lobby: lr }));
+    return;
+  }
 };
 self.onclose = function (e) {
   try { for (var k in LOBBIES) { if (LOBBIES[k].members) delete LOBBIES[k].members[e.conn.id]; } } catch (err) {}

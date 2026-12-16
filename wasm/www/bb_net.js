@@ -52,7 +52,10 @@
     serverUrl: 'ws://netplay.retcomm.net:8765',
     relayUrl: '', // wss relay in front of the ws-only lobby; persisted to localStorage bbRelay
     transport: 'direct', pendingCfg: null, isHost: false, // direct | perchance | webrtc | peer (zero user server; rollback core shared)
-    onLobbyList: null
+    onLobbyList: null,
+    phase: 'live', controllerSeat: 0, syncGo: false, gotFirstSetup: false,
+    lastSetupPads: [0, 0, 0, 0, 0], lastRdyMs: 0, nextControllerSeat: -1,
+    lastWinnerRound: -1, winnerSeat: -1, roundSeq: 0, lastArenaRound: 0, syncBeginMs: 0, setupLastFrame: -1
   };
 
   function refreshMem() {
@@ -74,6 +77,7 @@
     for (var i = 0; i < RING_DEFAULT; i++) {
       try { Net.slots.push(ex.malloc(Net.cap)); } catch (e) { break; }
     }
+    try { Net.hashPtr = ex.malloc(Net.cap); } catch (e) { Net.hashPtr = 0; }
     refreshMem();
     log('net init: need=' + need + ' slots=' + Net.slots.length);
     return need;
@@ -97,12 +101,16 @@
     var seats = opts.seats || [0, 2, 2, 2];
     Net.seats = seats.slice(0, 4);
     Net.active = true;
+    Net.phase = 'live';
+    Net.controllerSeat = Net.mySeat;
+    Net.syncGo = true; Net.gotFirstSetup = true;
     status('net match active (' + Net.mode + ') seat ' + Net.mySeat);
     log('match start mode=' + Net.mode + ' mySeat=' + Net.mySeat + ' seats=' + Net.seats.join(','));
   };
 
   Net.stopMatch = function () {
     Net.active = false;
+    Net.phase = 'live'; Net.syncGo = false; Net.gotFirstSetup = false;
     Net.mode = 'idle';
     status('net idle');
     log('match stopped');
@@ -111,6 +119,12 @@
   // Predict remote inputs by repeat-last. True inputs arrive via remoteQueue.
   function predictedPads(fr) {
     var out = [0, 0, 0, 0, 0];
+    if (Net.phase === 'setup') {
+      var q2 = Net.remoteQueue[fr];
+      if (q2) { for (var ss = 0; ss < 5; ss++) out[ss] = q2[ss] || 0; }
+      else { for (var ss2 = 0; ss2 < 5; ss2++) out[ss2] = Net.lastSetupPads[ss2] || 0; }
+      return out;
+    }
     for (var s = 0; s < 4; s++) {
       if (s === Net.mySeat) continue;
       if (Net.seats[s] === 2) { out[s] = 0; continue; } // COM: engine drives via menu bytes
@@ -126,6 +140,19 @@
   Net.step = function (localPad, allLocal) {
     var ex = Net.ex;
     if (!ex || !Net.active) return null;
+    if (Net.phase === 'setup') {
+      if (Net.mySeat === Net.controllerSeat && !Net.syncGo) {
+        if (Date.now() - Net.syncBeginMs > 12000) { Net.syncGo = true; log('sync: no ready ack in 12s, starting anyway'); }
+        else return null;
+      }
+      if (Net.mySeat !== Net.controllerSeat && Net.remoteQueue[Net.frame + 1] === undefined) {
+        // Setup is lockstep-with-delay, never predicted: resimulating frames
+        // would replay launcher/menu overlay ticks whose statics are not in
+        // snapshots (drive counters would double-count and diverge).
+        if (!Net.gotFirstSetup && Date.now() - Net.lastRdyMs > 2000) { Net.lastRdyMs = Date.now(); try { Net.sendRdy(); } catch (e) {} }
+        return null;
+      }
+    }
     try { Net.applyPendingCfg(); } catch (e) {}
     var fr = Net.frame + 1;
     var idx = fr % Net.slots.length;
@@ -133,7 +160,15 @@
     try { n = ex.bb_net_save(Net.slots[idx], Net.cap); } catch (e) { n = 0; }
     if (!n) { log('save failed fr=' + fr); return null; }
     var pads = [0, 0, 0, 0, 0];
-    if (allLocal) {
+    if (Net.phase === 'setup' && Net.mode !== 'loopback') {
+      if (Net.mySeat === Net.controllerSeat) {
+        for (var s3 = 0; s3 < 5; s3++) pads[s3] = allLocal ? (allLocal[s3] || 0) : (s3 === Net.mySeat ? (localPad || 0) : (Net.lastSetupPads[s3] || 0));
+        Net.lastSetupPads = pads.slice();
+      } else {
+        var predS = predictedPads(fr);
+        for (var s4 = 0; s4 < 5; s4++) pads[s4] = predS[s4] || 0;
+      }
+    } else if (allLocal && Net.mode === 'loopback') {
       for (var s = 0; s < 5; s++) pads[s] = allLocal[s] || 0;
     } else {
       pads[Net.mySeat] = localPad || 0;
@@ -147,6 +182,7 @@
     try { ex.bb_run_frame(); } catch (e) {}
     refreshMem();
     Net.frame = fr;
+    try { Net._syncTick(); } catch (e) {}
     // Loopback: true remote input is the local seq delayed; detect mispredicts.
     var out = { resim: false, frame: fr };
     if (Net.mode === 'loopback' && Net.onLoopbackCheck) {
@@ -158,6 +194,8 @@
   // Called when true remote pads for frame fr arrive (transport).
   Net.onRemoteInputs = function (fr, pads) {
     if (!Net.active) return;
+    if (Net.phase === 'setup') { Net.onSetupInputs(fr, pads); return; }
+    if (Net.setupLastFrame >= 0 && fr <= Net.setupLastFrame) return; // setup-stepped: controller vector authoritative
     Net.remoteQueue[fr] = pads.slice ? pads.slice() : pads;
     for (var s = 0; s < 4; s++) {
       if (s !== Net.mySeat && Net.seats[s] !== 2) Net.lastRemote[s] = pads[s] || 0;
@@ -207,6 +245,7 @@
     try { if (specOn) Net.ex.bb_net_speculative(0); } catch (e) {}
     refreshMem();
     Net.resims++;
+    for (var hf = fr; hf <= Net.frame; hf++) { if (Net.hashes) delete Net.hashes[hf]; } // hashes were computed pre-correction; drop to avoid false desyncs
   };
 
   // Deterministic snapshot hash (FNV-1a over the hashed prefix) for desync
@@ -247,12 +286,13 @@
   Net.frameHash = function () {
     try {
       var idx = Net.frame % Net.slots.length;
-      var n = Net.ex.bb_net_verify(Net.slots[idx], Net.cap);
+      if (!Net.hashPtr) { try { Net.hashPtr = Net.ex.malloc(Net.cap); } catch (e) { return null; } }
+      var n = Net.ex.bb_net_verify(Net.hashPtr, Net.cap);
       if (!n) return null;
       var hlen = n;
       try { hlen = Net.ex.bb_net_hashed(n); } catch (e) {}
       refreshMem();
-      var hash = fnv1a(Net.mem, Net.slots[idx], hlen);
+      var hash = fnv1a(Net.mem, Net.hashPtr, hlen);
       return { n: n, hlen: hlen, hash: hash };
     } catch (e) { return null; }
   };
@@ -330,6 +370,176 @@
       log('state loaded');
       return true;
     } catch (e) { log('state load failed'); return false; }
+  };
+
+
+  /* ---- Synchronized setup (NET-1): controller-driven input-sync from boot ---- */
+  Net._norm5 = function (p) {
+    p = p || [];
+    return [p[0] || 0, p[1] || 0, p[2] || 0, p[3] || 0, p[4] || 0];
+  };
+  Net._routePads = function (fr, pads) {
+    if (Net.phase === 'setup') { Net.onSetupInputs(fr, pads); return; }
+    Net.onRemoteInputs(fr, pads);
+  };
+  Net.onSetupInputs = function (fr, pads) {
+    if (!Net.active || Net.phase !== 'setup') return;
+    if (Net.mySeat === Net.controllerSeat) return; // we are the source
+    var v = Net._norm5(pads);
+    Net.gotFirstSetup = true;
+    Net.lastSetupPads = v.slice();
+    Net.remoteQueue[fr] = v.slice();
+    var slot = Net.snaps[fr % Net.slots.length];
+    if (!slot || slot.fr !== fr) return;
+    for (var t = 0; t < 5; t++) {
+      if ((slot.pads[t] || 0) !== v[t]) { Net.mispredicts++; Net._setupResimFrom(fr); return; }
+    }
+  };
+  // Setup resim: patch ALL five slots from the controller's true vector
+  // (live resim preserves mySeat/COM seats; setup has a single source).
+  Net._setupResimFrom = function (fr) {
+    var slot = Net.snaps[fr % Net.slots.length];
+    if (!slot || slot.fr !== fr) return;
+    var specOn = false;
+    try { Net.ex.bb_net_speculative(1); specOn = true; } catch (e) {}
+    try { Net.ex.bb_net_load(Net.slots[fr % Net.slots.length], slot.n); } catch (e) { try { if (specOn) Net.ex.bb_net_speculative(0); } catch (e2) {} return; }
+    for (var rf = fr; rf <= Net.frame; rf++) {
+      var cur = Net.inputs[rf];
+      if (!cur) break;
+      var q = Net.remoteQueue[rf];
+      if (q) { for (var u = 0; u < 5; u++) cur[u] = q[u] || 0; }
+      Net.inputs[rf] = cur;
+      var ridx = rf % Net.slots.length;
+      var nn = 0;
+      try {
+        for (var w = 0; w < 5; w++) Net.ex.bb_set_pad(w, cur[w] || 0);
+        nn = Net.ex.bb_net_save(Net.slots[ridx], Net.cap);
+        Net.ex.bb_run_frame();
+      } catch (e) { break; }
+      Net.snaps[ridx] = { fr: rf, n: nn, pads: cur.slice() };
+    }
+    try { if (specOn) Net.ex.bb_net_speculative(0); } catch (e) {}
+    refreshMem();
+    Net.resims++;
+    for (var hf = fr; hf <= Net.frame; hf++) { if (Net.hashes) delete Net.hashes[hf]; } // hashes were computed pre-correction; drop to avoid false desyncs
+  };
+  Net.beginSetupSync = function (opts) {
+    opts = opts || {};
+    if (!Net.ex) { log('sync: not booted'); return false; }
+    Net.mySeat = (opts.mySeat !== undefined ? opts.mySeat : Net.mySeat);
+    Net.controllerSeat = (opts.controllerSeat !== undefined ? opts.controllerSeat : Net.controllerSeat) | 0;
+    if (opts.seats) Net.seats = opts.seats.slice(0, 4);
+    Net.mode = opts.mode || Net.mode || 'lobby';
+    Net.phase = 'setup';
+    Net.setupLastFrame = -1;
+    Net.frame = 0;
+    Net.inputs = {}; Net.remoteQueue = {}; Net.snaps = [];
+    Net.lastRemote = [0, 0, 0, 0, 0]; Net.lastSetupPads = [0, 0, 0, 0, 0];
+    Net.gotFirstSetup = false;
+    var hasRemote = false;
+    for (var s = 0; s < 4; s++) { if (Net.seats[s] === 1) hasRemote = true; }
+    Net.syncGo = (Net.mySeat !== Net.controllerSeat) || !hasRemote;
+    Net.syncBeginMs = Date.now();
+    Net.lastRdyMs = 0;
+    Net._playersLive = false; Net._plz = 0; Net._tkz = 0;
+    Net.active = true;
+    status('sync setup: controller seat ' + Net.controllerSeat + (Net.mySeat === Net.controllerSeat ? ' (you)' : ' (remote)'));
+    log('sync setup begin mySeat=' + Net.mySeat + ' controller=' + Net.controllerSeat + ' seats=' + Net.seats.join(','));
+    if (Net.mySeat !== Net.controllerSeat) { try { Net.sendRdy(); } catch (e) {} }
+    return true;
+  };
+  Net._beginSyncLocal = function (controllerSeat, seats) {
+    var done = function () { Net.beginSetupSync({ mode: 'lobby', mySeat: Net.mySeat, controllerSeat: controllerSeat, seats: (seats || Net.seats).slice() }); };
+    try {
+      if (window.BBRebootFresh) {
+        var p = window.BBRebootFresh();
+        if (p && p.then) {
+          p.then(function (ok) {
+            if (ok) done();
+            else { status('sync: reboot failed (ROM loaded?) — boot, then Start again'); log('sync: reboot failed'); }
+          }).catch(function () { log('sync: reboot error'); });
+          return;
+        }
+      }
+    } catch (e) {}
+    done();
+  };
+  Net._handleSync = function (c, seatsStr) {
+    if (Net.phase === 'setup' && Net.frame > 0) { log('sync: duplicate start ignored'); return; }
+    var seats = null;
+    try {
+      var arr = String(seatsStr || '').split(',').map(function (x) { return parseInt(x, 10) || 0; });
+      // Signal seats are sender-perspective (0=local to sender); mirror 0/1
+      // into receiver perspective (2P lobby; COM entries unchanged).
+      if (arr.length === 4) seats = arr.map(function (v) { return v === 0 ? 1 : (v === 1 ? 0 : v); });
+    } catch (e) { seats = null; }
+    log('sync start received: controller seat ' + (c | 0));
+    Net.nextControllerSeat = c | 0;
+    Net._beginSyncLocal(c | 0, seats || Net.seats);
+  };
+  Net._handleSyncText = function (t) {
+    var parts = String(t || '').split(':');
+    Net._handleSync(parseInt(parts[1], 10) || 0, parts[2] || '');
+  };
+  Net.sendSyncSignal = function () {
+    var c = (Net.nextControllerSeat >= 0 ? Net.nextControllerSeat : Net.mySeat) | 0;
+    var seatsStr = (Net.seats || [0, 1, 2, 2]).join(',');
+    try { if (Net.ws && Net.ws.readyState === 1) Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 202, text: 'sync:' + c + ':' + seatsStr })); } catch (e) {}
+    try { if (Net.psock) Net.psock.send(JSON.stringify({ op: 'sync', lobby: Net.lobbyId, c: c, seats: seatsStr })); } catch (e) {}
+    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify({ sync: c, seats: seatsStr })); } catch (e) {}
+    try { if (Net.peerConns) for (var pid in Net.peerConns) { try { Net.peerConns[pid].send('sync:' + c + ':' + seatsStr); } catch (e) {} } } catch (e) {}
+    Net.controllerSeat = c;
+    log('sync signal sent controller=' + c);
+    return c;
+  };
+  Net.sendRdy = function () {
+    try { if (Net.ws && Net.ws.readyState === 1) Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 203, text: 'rdy' })); } catch (e) {}
+    try { if (Net.psock) Net.psock.send(JSON.stringify({ op: 'rdy', lobby: Net.lobbyId })); } catch (e) {}
+    try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') Net.rtcDc.send(JSON.stringify({ rdy: 1 })); } catch (e) {}
+    try { if (Net.peerConns) for (var pid in Net.peerConns) { try { Net.peerConns[pid].send('rdy'); } catch (e) {} } } catch (e) {}
+  };
+  // Per-frame phase/winner bookkeeping (called from Net.step after run_frame).
+  Net._syncTick = function () {
+    var ex = Net.ex;
+    if (!ex || Net.mode === 'loopback') return;
+    var pl = 0;
+    try { pl = ex.bb_menu_in_round ? (ex.bb_menu_in_round() ? 2 : 0) : (ex.bb_menu_players_live ? (ex.bb_menu_players_live() | 0) : (ex.bb_arena_round && ex.bb_arena_round() > 0 ? 2 : 0)); } catch (e) { pl = 0; }
+    if (pl >= 2) {
+      Net._plz = 0;
+      if (!Net._playersLive) {
+        Net._playersLive = true;
+        Net.roundSeq++;
+        if (Net.phase === 'setup') { Net.setupLastFrame = Net.frame; Net.phase = 'live'; log('sync: round live (players=' + pl + '), phase=live'); status('match live'); }
+      }
+    } else {
+      Net._plz = (Net._plz || 0) + 1;
+      if (Net._plz > 60) Net._playersLive = false;
+    }
+    if (ex.bb_menu_round_winner) {
+      var w = -1;
+      try { w = ex.bb_menu_round_winner() | 0; } catch (e) {}
+      if (w >= 0 && Net.lastWinnerRound !== Net.roundSeq) {
+        Net.lastWinnerRound = Net.roundSeq;
+        Net.winnerSeat = w;
+        var human = (Net.seats[w] === 0 || Net.seats[w] === 1);
+        Net.nextControllerSeat = human ? w : Net.controllerSeat;
+        log('winner seat ' + w + ' -> next setup controller ' + Net.nextControllerSeat + (human ? '' : ' (COM win: controller unchanged)'));
+        status('round winner: seat ' + w + (human ? ' — controls next setup' : ' (controller unchanged)'));
+      }
+    }
+    if (Net.phase === 'live' && Net.mode === 'lobby' && pl < 2) {
+      var tk = 0;
+      try { tk = ex.bb_menu_takeover ? ex.bb_menu_takeover() : 0; } catch (e) {}
+      if (tk) {
+        Net.phase = 'setup';
+        Net.controllerSeat = (Net.nextControllerSeat >= 0 ? Net.nextControllerSeat : Net.controllerSeat);
+        if (Net.mySeat !== Net.controllerSeat) Net.gotFirstSetup = false;
+        Net.syncBeginMs = Date.now();
+        log('sync: setup menu again, phase=setup controller=' + Net.controllerSeat);
+        status('setup: controller seat ' + Net.controllerSeat);
+        if (Net.mySeat !== Net.controllerSeat) { try { Net.sendRdy(); } catch (e) {} }
+      }
+    }
   };
 
   /* ---- Lobby client (WS_LOBBY JSON protocol) ---- */
@@ -468,11 +678,12 @@
   };
   Net.onRtcInput = function (m) {
     if (m && m.cfg !== undefined) { Net.pendingCfg = String(m.cfg); log('cfg received (rtc)'); return; }
+    if (m && m.sync !== undefined) { try { Net._handleSync(m.sync | 0, m.seats || ''); } catch (e) {} return; }
+    if (m && m.rdy) { Net.syncGo = true; log('sync ready received'); return; }
     if (!m || typeof m.f !== 'number' || !m.p) return;
-    Net.remoteQueue[m.f] = m.p;
-    for (var s = 0; s < 4; s++) { if (m.p[s] !== undefined) Net.lastRemote[s] = m.p[s]; }
     if (m.h) { try { Net.onRemoteHash(m.f, m.h); } catch (e) {} }
-    if (Net.active) { try { Net.onRemoteInputs(m.f, m.p); } catch (e2) {} }
+    if (Net.active) { try { Net._routePads(m.f, m.p); } catch (e2) {} }
+    else { Net.remoteQueue[m.f] = m.p; for (var s = 0; s < 4; s++) { if (m.p[s] !== undefined) Net.lastRemote[s] = m.p[s]; } }
   };
   Net.onServer = function (msg, resolve) {
     if (!msg || !msg.op) return;
@@ -500,10 +711,14 @@
       log('joined lobby=' + Net.lobbyId);
     } else if (msg.op === 'input') {
       if (typeof msg.f === "number" && msg.p) {
-        try { Net.onRemoteInputs(msg.f | 0, msg.p.slice ? msg.p.slice(0, 4) : msg.p); } catch (e) {}
+        try { Net._routePads(msg.f | 0, msg.p.slice ? msg.p.slice(0, 5) : msg.p); } catch (e) {}
       }
     } else if (msg.op === 'cfg') {
       if (msg.v !== undefined) { Net.pendingCfg = String(msg.v); log('cfg received (relay)'); }
+    } else if (msg.op === 'sync') {
+      try { Net._handleSync(msg.c | 0, msg.seats || ''); } catch (e) {}
+    } else if (msg.op === 'rdy') {
+      Net.syncGo = true; log('sync ready received');
     } else if (msg.op === 'launch') {
       if (msg.lobby) Net.lobbyId = msg.lobby;
       try { Net.autoSeats2P(); } catch (e) {}
@@ -527,7 +742,16 @@
   };
   Net.joinLobby = function (id) { return Net.send({ op: 'join', lobby_id: id }); };
   Net.setSeat = function (seat) { return Net.send({ op: 'seat', lobby_id: Net.lobbyId, seat: seat }); };
-  Net.launch = function () { Net.isHost = true; try { Net.sendCfg(); } catch (e) {} return Net.send({ op: 'launch', lobby_id: Net.lobbyId }); };
+  Net.launch = function () {
+    Net.isHost = true;
+    Net.nextControllerSeat = -1;
+    Net.controllerSeat = Net.mySeat;
+    try { Net.sendCfg(); } catch (e) {}
+    var sc = 0;
+    try { sc = Net.sendSyncSignal(); } catch (e) { sc = Net.mySeat; }
+    try { Net._beginSyncLocal(sc, Net.seats); } catch (e) {}
+    return Net.send({ op: 'launch', lobby_id: Net.lobbyId });
+  };
 
   // Phase C: incoming relayed inputs -> onRemoteInputs (2P: first remote seat).
   Net.remoteSeatOf = function (from) {
@@ -542,6 +766,17 @@
     try {
       var t = msg.text || '';
       if (typeof t === 'string' && t.indexOf('cfg:') === 0) { Net.pendingCfg = t.slice(4); log('cfg received'); return; }
+      if (typeof t === 'string' && t.indexOf('sync:') === 0) { Net._handleSyncText(t); return; }
+      if (t === 'rdy') { Net.syncGo = true; log('sync ready received'); return; }
+      if (typeof t === 'string' && t.indexOf('si:') === 0) {
+        var sp2 = t.split(':');
+        var sf = parseInt(sp2[1], 10) || 0;
+        var sv = [0, 0, 0, 0, 0];
+        for (var si2 = 0; si2 < 5; si2++) sv[si2] = parseInt(sp2[2 + si2], 10) || 0;
+        if (sp2[7] && sp2[7] !== '-') { try { Net.onRemoteHash(sf, sp2[7]); } catch (e) {} }
+        Net.onSetupInputs(sf, sv);
+        return;
+      }
       if (typeof t === 'string' && t.indexOf('in:') === 0) {
         var parts = t.split(':');
         fr = parseInt(parts[1], 10) || 0; pad = parseInt(parts[2], 10) || 0; ok = true;
@@ -591,6 +826,19 @@
   // Phase C: broadcast local input at 30 Hz on every OPEN transport.
   Net.sendInput = function (frame, pad) {
     var any = false;
+    if (Net.phase === 'setup') {
+      if (Net.mySeat !== Net.controllerSeat) return false;
+      var sp = (Net.inputs[frame] || [0, 0, 0, 0, 0]).slice();
+      var sh = null;
+      if (Net.ex && Net.slots.length && (frame % Net.hashEvery === 0)) {
+        try { var hr2 = Net.frameHash(); if (hr2) { sh = hr2.hash; Net.hashes[frame] = hr2.hash; } } catch (e) {}
+      }
+      try { if (Net.ws && Net.ws.readyState === 1) { Net.ws.send(JSON.stringify({ op: 'signal', lobby_id: Net.lobbyId, type: 204, text: 'si:' + frame + ':' + sp.join(':') + ':' + (sh || '-') })); any = true; } } catch (e) {}
+      try { if (Net.psock) { Net.psock.send(JSON.stringify({ op: 'input', lobby: Net.lobbyId, f: frame, p: sp })); any = true; } } catch (e) {}
+      try { if (Net.rtcDc && Net.rtcDc.readyState === 'open') { Net.webrtcSend(frame, sp, sh); any = true; } } catch (e) {}
+      try { if (Net.peerSend && Net.peerSend(frame, sp, sh) > 0) any = true; } catch (e) {}
+      return any;
+    }
     var myHash = null;
     if (Net.active && Net.ex && Net.slots.length && (frame % Net.hashEvery === 0)) {
       try {
@@ -598,9 +846,10 @@
         if (hr) { myHash = hr.hash; Net.hashes[frame] = hr.hash; }
       } catch (e) {}
     }
+    var usedPad = (Net.inputs[frame] && Net.inputs[frame][Net.mySeat] !== undefined) ? (Net.inputs[frame][Net.mySeat] || 0) : (pad || 0);
     try {
       if (Net.ws && Net.ws.readyState === 1) {
-        var text = 'in:' + frame + ':' + (pad || 0) + (myHash ? ':' + myHash : '');
+        var text = 'in:' + frame + ':' + usedPad + (myHash ? ':' + myHash : '');
         if (text.length < 4096) {
           Net.ws.send(JSON.stringify({ op: "signal", lobby_id: Net.lobbyId, type: 200, text: text }));
           any = true;
@@ -694,7 +943,7 @@
       try {
         var mode = ($('netMode') || {}).value || 'loopback';
         var seat = parseInt((($('netSeat') || {}).value || '0'), 10) || 0;
-        if (mode === 'lobby') { try { BBNet.mySeat = seat; BBNet.autoSeats2P(); } catch (e) {} }
+        if (mode === 'lobby') { try { BBNet.mySeat = seat; BBNet.autoSeats2P(); BBNet.launch(); return; } catch (e) {} }
         BBNet.startMatch({ mode: mode, mySeat: seat, seats: (mode === 'lobby') ? BBNet.seats.slice(0, 4) : [0, 2, 2, 2] });
       } catch (e) {}
     });
@@ -775,7 +1024,7 @@
     Net.peerConns[id] = conn;
     conn.on('data', function (d) {
       try {
-        if (typeof d === 'string' && d.indexOf('in:') === 0) Net.onSignal({ text: d });
+        if (typeof d === 'string' && (d.indexOf('in:') === 0 || d.indexOf('si:') === 0 || d.indexOf('sync:') === 0 || d === 'rdy')) Net.onSignal({ text: d });
         else if (d && typeof d.f === 'number') Net.onRtcInput(d);
       } catch (e) {}
     });

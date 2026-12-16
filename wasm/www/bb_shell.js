@@ -282,9 +282,8 @@
   }
 
 
-  bootBtn.addEventListener('click', async function () {
-    if (!romBytes) return;
-    bootBtn.disabled = true;
+  async function loadWasmInstance() {
+    if (!romBytes) return -9;
     status('Loading bb2.wasm…');
     var wasmBuf;
     try {
@@ -292,8 +291,7 @@
       wasmBuf = await resp.arrayBuffer();
     } catch (e) {
       status('Failed to fetch bb2.wasm: ' + e);
-      bootBtn.disabled = false;
-      return;
+      return -2;
     }
     var mod = new WebAssembly.Module(wasmBuf);
     var imports = WebAssembly.Module.imports(mod);
@@ -326,14 +324,10 @@
     var rc = ex.bb_boot(romPtr, romBytes.length);
     log('bb_boot rc=' + rc);
     try { if (window.BBNet) BBNet.init(ex); } catch (e) {}
-    if (rc !== 0) { status('bb_boot failed rc=' + rc); return; }
-    status('Running — title music should start ~3s in. Press Enter (Start).');
-    audioBtn.disabled = false;
-    try {
-      if (ex.bb_menu_abi) log('menu abi=' + ex.bb_menu_abi());
-      if (ex.bb_menu_dbg_mask !== undefined) log('menu dbg ready');
-    } catch (e) {}
-    devInfo();
+    return rc;
+  }
+  function startLoopOnce() {
+    if (running) return;
     running = true;
     var img = ctx.createImageData(W, H);
     var last = performance.now(), acc = 0;
@@ -345,6 +339,7 @@
       // step at 60Hz (allow catch-up, max 3 steps)
       var steps = 0;
       while (acc >= 1000 / 60 && steps < 3) {
+        if (window.BBNetHold) { acc = 0; break; }
         var gpPads = readGamepads();
         pads[0] = (readKeyboardP1() | touchMask | (gpPads[0] || 0)) & 0xfff;
         for (var s = 1; s < 5; s++) pads[s] = gpPads[s] || 0;
@@ -355,8 +350,8 @@
               // loopback: drive all seats locally; remote seats use scripted pattern
               var all = pads.slice();
               BBNet.step(0, all);
-            } else { BBNet.step(lp); }
-            if (BBNet.frame % 2 === 0) { try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {} }
+            } else { BBNet.step(lp, pads.slice()); }
+            try { BBNet.sendInput(BBNet.frame, lp); } catch (e) {}
           } catch (e) { for (var q2 = 0; q2 < 5; q2++) ex.bb_set_pad(q2, pads[q2]); ex.bb_run_frame(); }
         } else { for (var q = 0; q < 5; q++) ex.bb_set_pad(q, pads[q]); ex.bb_run_frame(); }
         try { var _fh = window.BBFrameHooks; if (_fh) for (var _k = 0; _k < _fh.length; _k++) _fh[_k](); } catch (_e) {}
@@ -373,6 +368,32 @@
       refreshPads();
     }
     requestAnimationFrame(frame);
+  }
+  // Fresh-instance reboot for netplay synchronized setup (NET-1): the frame
+  // loop holds (BBNetHold) while a virgin instance boots at frame 0.
+  window.BBRebootFresh = async function () {
+    if (!romBytes) { status('netplay sync: load the ROM first'); return false; }
+    window.BBNetHold = true;
+    try {
+      var rc = await loadWasmInstance();
+      if (rc !== 0) { status('netplay sync: reboot failed rc=' + rc); return false; }
+      startLoopOnce();
+      return true;
+    } finally { window.BBNetHold = false; }
+  };
+  bootBtn.addEventListener('click', async function () {
+    if (!romBytes) return;
+    bootBtn.disabled = true;
+    var rc = await loadWasmInstance();
+    if (rc !== 0) { if (rc !== -2) status('bb_boot failed rc=' + rc); bootBtn.disabled = false; return; }
+    status('Running — title music should start ~3s in. Press Enter (Start).');
+    audioBtn.disabled = false;
+    try {
+      if (ex.bb_menu_abi) log('menu abi=' + ex.bb_menu_abi());
+      if (ex.bb_menu_dbg_mask !== undefined) log('menu dbg ready');
+    } catch (e) {}
+    devInfo();
+    startLoopOnce();
   });
 
   // ---- audio: ScriptProcessor through a master gain (persisted vol/mute) ----

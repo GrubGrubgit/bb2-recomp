@@ -351,6 +351,18 @@ static unsigned long bb_net_write(unsigned data_ptr, unsigned long cap, int veri
   unsigned loadout = bb_menu_loadout_settings();
   p[4]=4; p[5]=(unsigned char)rules; p[6]=(unsigned char)(rules >> 8); p[7]=(unsigned char)(rules >> 16);
   p[8]=(unsigned char)loadout; p[9]=(unsigned char)(loadout >> 8); p[10]=(unsigned char)(loadout >> 16); p[11]=(unsigned char)(loadout >> 24);
+  if (verify) {
+    /* Hash-only output: blank runtime counters that advance with total
+       frames run (they move during rollback re-simulation, so peers that
+       resimmed would hash differently forever after; measured ranges
+       mini6/probe RAWDIFF). Rollback saves are untouched. */
+    static const unsigned long zr[3][2] = {{0x5e1e0ul, 16ul}, {0xcea10ul, 16ul}, {0x12ea20ul, 16ul}};
+    unsigned zi;
+    for (zi = 0u; zi < 3u; zi++) {
+      unsigned long zo = zr[zi][0], ze = zo + zr[zi][1], tot = n + BB_NET_PREFIX;
+      if (zo < tot) { if (ze > tot) ze = tot; memset(p + zo, 0, (size_t)(ze - zo)); }
+    }
+  }
   return n + BB_NET_PREFIX;
 }
 unsigned long bb_net_bound(void) { return RtlRollbackSnapshotBound() + BB_NET_PREFIX; }
