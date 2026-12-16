@@ -80,7 +80,7 @@ static unsigned sel;
 static unsigned page;
 static unsigned prow[NPAGES];
 static unsigned dropRate;
-static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u};
+static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u, 0x1624u, 0x1626u, 0x1628u, 0x162au};
 #define DROP_COUNT (sizeof(dropCode) / sizeof(dropCode[0]))
 static unsigned dropWeight[DROP_COUNT];
 static unsigned comV, timeV, batV, cntV, gbV;
@@ -332,7 +332,7 @@ static void restore_rows(void) {
 static unsigned short m_px[M_PW * M_PH];
 static PpuExtraObject m_obj;
 
-static const char *M_G[34][8] = {
+static const char *M_G[35][8] = {
 { /* 0 space */
 "........","........","........","........",
 "........","........","........","........" },
@@ -434,7 +434,9 @@ static const char *M_G[34][8] = {
 ".#......",".#......",".#......",".#......" },
 { /* 33 H */
 ".#....#.",".#....#.",".#....#.",".######.",
-".#....#.",".#....#.",".#....#.",".#....#." }
+".#....#.",".#....#.",".#....#.",".#....#." },
+{ /* 34 W */
+".#....#.",".#....#.",".#....#.",".#....#.",".#.#.#..",".#.#.#..",".##.##..","..#..#.." }
 };
 
 static int m_glyph(char ch) {
@@ -455,7 +457,7 @@ static int m_glyph(char ch) {
   case 'H': return 33; case 'I': return 12; case 'K': return 13; case 'L': return 14;
   case 'M': return 15; case 'N': return 16; case 'O': return 17;
   case 'P': return 18; case 'R': return 19; case 'S': return 20;
-  case 'T': return 21; case 'U': return 22; case 'X': return 25;
+  case 'T': return 21; case 'U': return 22; case 'W': return 34; case 'X': return 25;
   default: return -1;
   }
 }
@@ -536,7 +538,7 @@ static void m_redraw(void) {
   if (page == 4u) {
     static const char *const rates[] = {"STOCK", "OFF", "HALF", "2X"};
     static const char *const weights[] = {"OFF", "1X", "2X"};
-    static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE"};
+    static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE", "KICK", "PUNCH", "PWR BOMB", "MAX BOMB"};
     unsigned row = prow[4], first = row < 3u ? 0u : row - 2u, x, y, i;
     for (y = 0; y < 45u; ++y)
       for (x = 8u; x < 152u; ++x)
@@ -550,7 +552,7 @@ static void m_redraw(void) {
     m_text(16, 35, "PG4 DROPS L R", M_LIT);
     m_draw_glyph(120, 35, m_glyph((char)('1' + row)), M_ACC);
     for (i = 0; i < 7u; ++i) m_px[(36u+i)*M_PW+134u-i] = M_LIT;
-    m_draw_glyph(136, 35, m_glyph('5'), M_LIT);
+    m_draw_glyph(136, 35, m_glyph('9'), M_LIT);
     return;
   }
   m_text(16, 2, "COUNT", (prow[2] == 0u) ? M_ACC : M_LIT);

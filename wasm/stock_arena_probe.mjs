@@ -115,7 +115,7 @@ check((rb(0x1ccd)&7)===stage,'wrong displayed stage latch');
 console.log('SETUP',JSON.stringify({stage,frame,seats:seats(),image:shot('setup')}));
 const drops=process.env.BB_DROPS;
 if (drops) {
- const modes={stock:340,off:341,half:342,double:343,weighted:360,fireOnly:339,speedOff:276,fullOff:84,speedDouble:404,fullDouble:596};
+ const modes={stock:87380,off:87381,half:87382,double:87383,weighted:87400,fireOnly:87379,speedOff:87316,fullOff:87124,speedDouble:87444,fullDouble:87636,kickOff:86356,kickDouble:88404,punchOff:83284,punchDouble:91476,pwrOff:70996,pwrDouble:103764,maxOff:21844,maxDouble:152916};
  check(Object.hasOwn(modes,drops),'invalid BB_DROPS mode');
  tap(0x400);check(ex.bb_menu_page()===4,'L should wrap to PG4');
  if(drops==='off'||drops==='half'||drops==='double'||drops==='fireOnly') {
@@ -126,6 +126,11 @@ if (drops) {
  if(drops==='weighted'||drops==='fireOnly') {
    tap(0x20);tap(drops==='weighted'?0x80:0x40);
    if(drops==='weighted'){tap(0x20);tap(0x80);}
+ }
+ if(['kickOff','kickDouble','punchOff','punchDouble','pwrOff','pwrDouble','maxOff','maxDouble'].includes(drops)){
+   const ups={kickOff:4,kickDouble:4,punchOff:3,punchDouble:3,pwrOff:2,pwrDouble:2,maxOff:1,maxDouble:1}[drops];
+   for(let i=0;i<ups;i++)tap(0x10);
+   tap(drops.endsWith('Off')?0x40:0x80);
  }
  if(['speedOff','speedDouble','fullOff','fullDouble'].includes(drops)){
    const speed=drops.startsWith('speed');
@@ -170,19 +175,23 @@ if(drops){
  if(drops==='speedOff')check(!initialPool.hist['1622'],'Speed Up still eligible');
  if(drops==='fullOff')check(stockPool?.hist['1606']&&!initialPool.hist['1606'],'Full Fire OFF needs an arena with stock Full Fire');
  if(drops==='speedDouble')check(initialPool.hist['1622']>5,'Speed Up weight did not increase its stock Arena 1 count');
+ if(drops==='kickOff')check(!initialPool.hist['1624'],'Kick still eligible');
+ if(drops==='punchDouble')check(initialPool.hist['1626']>3,'Punch weight did not increase its stock Arena 1 count');
+ if(drops==='pwrOff')check(stockPool?.hist['1628']&&!initialPool.hist['1628'],'PWR BOMB OFF needs an arena with stock PWR BOMB');
+ if(drops==='maxOff')check(stockPool?.hist['162a']&&!initialPool.hist['162a'],'MAX BOMB OFF needs an arena with stock MAX BOMB');
  if(drops==='fullDouble')check(stockPool?.hist['1606']&&initialPool.hist['1606']>stockPool.hist['1606'],'Full Fire weight did not increase its stock count');
  const cap=ex.bb_net_need(), ptr=ex.malloc(cap), sz=ex.bb_net_save(ptr,cap);
  check(sz>0,'drop settings snapshot save');
  const before=ex.bb_menu_drop_settings();
- ex.bb_menu_drop_settings_restore(before===340?341:340);
+ ex.bb_menu_drop_settings_restore(before===87380?87381:87380);
  check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===before,'drop settings snapshot restore');
  check(poolInfo().ordered===initialPool.ordered,'drop queue changed on restore');
  const prefix=mem().subarray(ptr,ptr+8);
- check(prefix[4]===2&&prefix[5]===(before&255)&&prefix[6]===(before>>8),'wrong drop snapshot header');
+ check(prefix[4]===3&&prefix[5]===(before&255)&&prefix[6]===((before>>8)&255)&&prefix[7]===((before>>16)&255),'wrong drop snapshot header');
  prefix[6]=255;
  check(ex.bb_net_load(ptr,sz)===0&&ex.bb_menu_drop_settings()===before,'accepted invalid drop bits');
- prefix[4]=1;prefix[5]=21;prefix[6]=0;
- check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===341,'legacy drop weights did not default to 1X');
+ prefix[4]=1;prefix[5]=21;prefix[6]=0;prefix[7]=0;
+ check(ex.bb_net_load(ptr,sz)===1&&ex.bb_menu_drop_settings()===87381,'legacy drop weights did not default to 1X');
  ex.bb_menu_drop_settings_restore(before);
  ex.free(ptr);
 }
