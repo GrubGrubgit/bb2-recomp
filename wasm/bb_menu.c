@@ -80,7 +80,7 @@ static unsigned sel;
 static unsigned page;
 static unsigned prow[NPAGES];
 static unsigned dropRate;
-static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u, 0x1624u, 0x1626u, 0x1628u, 0x162au};
+static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u, 0x1624u, 0x1626u, 0x1628u, 0x162au, 0x160au};
 #define DROP_COUNT (sizeof(dropCode) / sizeof(dropCode[0]))
 static unsigned dropWeight[DROP_COUNT];
 static unsigned comV, timeV, batV, cntV, gbV;
@@ -538,7 +538,7 @@ static void m_redraw(void) {
   if (page == 4u) {
     static const char *const rates[] = {"STOCK", "OFF", "HALF", "2X"};
     static const char *const weights[] = {"OFF", "1X", "2X"};
-    static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE", "KICK", "PUNCH", "PWR BOMB", "MAX BOMB"};
+    static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE", "KICK", "PUNCH", "PWR BOMB", "MAX BOMB", "SKULL"};
     unsigned row = prow[4], first = row < 3u ? 0u : row - 2u, x, y, i;
     for (y = 0; y < 45u; ++y)
       for (x = 8u; x < 152u; ++x)
@@ -550,9 +550,16 @@ static void m_redraw(void) {
       m_text(104, line, i ? weights[dropWeight[i-1u]] : rates[dropRate], color);
     }
     m_text(16, 35, "PG4 DROPS L R", M_LIT);
-    m_draw_glyph(120, 35, m_glyph((char)('1' + row)), M_ACC);
-    for (i = 0; i < 7u; ++i) m_px[(36u+i)*M_PW+134u-i] = M_LIT;
-    m_draw_glyph(136, 35, m_glyph('9'), M_LIT);
+    if (row < 9u) {
+      m_draw_glyph(120, 35, m_glyph((char)('1' + row)), M_ACC);
+      for (i = 0; i < 7u; ++i) m_px[(36u+i)*M_PW+134u-i] = M_LIT;
+      m_draw_glyph(136, 35, m_glyph('9'), M_LIT);
+    } else {
+      m_draw_glyph(120, 35, m_glyph('1'), M_ACC);
+      m_draw_glyph(128, 35, m_glyph('0'), M_ACC);
+      m_draw_glyph(136, 35, m_glyph('1'), M_LIT);
+      m_draw_glyph(144, 35, m_glyph('0'), M_LIT);
+    }
     return;
   }
   m_text(16, 2, "COUNT", (prow[2] == 0u) ? M_ACC : M_LIT);

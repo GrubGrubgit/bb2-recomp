@@ -11,7 +11,7 @@ extern "C" {
 void bb_menu_init(void);
 void bb_menu_load_font(const unsigned char *rom, int rom_len);
 int bb_menu_install_drop_hook(void);
-#define BB_DROP_DEFAULT 87380u
+#define BB_DROP_DEFAULT 349524u
 unsigned bb_menu_drop_settings(void);
 int bb_menu_drop_settings_valid(unsigned v);
 void bb_menu_drop_settings_restore(unsigned v);
