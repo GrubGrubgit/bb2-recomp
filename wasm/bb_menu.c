@@ -84,6 +84,7 @@ static const unsigned dropCode[] = {0x1600u, 0x1602u, 0x1622u, 0x1606u, 0x1624u,
 #define DROP_COUNT (sizeof(dropCode) / sizeof(dropCode[0]))
 static unsigned dropWeight[DROP_COUNT];
 static unsigned comV, timeV, batV, cntV, gbV;
+static unsigned spdV, rngV, kickV, punchV;
 static unsigned blkV, itmV, sudV;
 static unsigned sqzStage;
 static unsigned applyWait, lastC02, stableN, roundLive;
@@ -562,11 +563,27 @@ static void m_redraw(void) {
     }
     return;
   }
-  m_text(16, 2, "COUNT", (prow[2] == 0u) ? M_ACC : M_LIT);
-  vb[0] = (char)('1' + (int)(cntV - 1u)); vb[1] = 0;
-  m_text(64, 2, vb, (prow[2] == 0u) ? M_ACC : M_LIT);
-  m_text(16, 13, "GBOMB", (prow[2] == 1u) ? M_ACC : M_LIT);
-  m_text(64, 13, gbV ? "ON" : "OFF", (prow[2] == 1u) ? M_ACC : M_LIT);
+  {
+    static const char *const names2[] = {"COUNT", "SPEED", "RANGE", "KICK", "PUNCH", "GBOMB"};
+    unsigned row = prow[2], first = row < 3u ? 0u : row - 2u, i;
+    for (i = first; i < first + 3u && i < 6u; ++i) {
+      unsigned color = i == row ? M_ACC : M_LIT;
+      int line = 2 + 11 * (int)(i-first);
+      const char *val;
+      char num[2];
+      num[0] = 0; num[1] = 0;
+      m_text(16, line, names2[i], color);
+      switch (i) {
+        case 0: num[0] = (char)('1' + (int)(cntV - 1u)); val = num; break;
+        case 1: num[0] = (char)('0' + (int)spdV); val = num; break;
+        case 2: num[0] = (char)('0' + (int)rngV); val = num; break;
+        case 3: val = kickV ? "ON" : "OFF"; break;
+        case 4: val = punchV ? "ON" : "OFF"; break;
+        default: val = gbV ? "ON" : "OFF"; break;
+      }
+      m_text(80, line, val, color);
+    }
+  }
   if (page == 3u) {
     m_text(16, 2, "BLOCKS", (prow[3] == 0u) ? M_ACC : M_LIT);
     m_text(64, 2, BLK_LBL[blkV], (prow[3] == 0u) ? M_ACC : M_LIT);
@@ -591,7 +608,7 @@ static void arm_takeover(void) {
   timeV = ram_get(W_TIME) & 15u; if (timeV > 4u) timeV = 1u;
   batV = ram_get(W_BAT) & 15u; if (batV > 4u) batV = 2u;
   gbV = ram_get(W_GBOM) & 1u;
-  cntV = 1u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u;
+  cntV = 1u; spdV = 1u; rngV = 1u; kickV = 0u; punchV = 0u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u;
   glyphs_done = 0;
   glyph_scan();
   w = vram_word(SAMPLE_WORD);
@@ -610,7 +627,7 @@ void bb_menu_init(void) {
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u;
   bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
-  comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
+  comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; spdV = 1u; rngV = 1u; kickV = 0u; punchV = 0u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
   arenaRound = 0u;
   savedCur = 3u; pagelock = 0u; oamLow = 1u; topTick = 0u;
   m_hide();
@@ -687,7 +704,7 @@ void bb_menu_tick(unsigned held0) {
   if (edge & (PAD_UP | PAD_DOWN)) {
     int d = (edge & PAD_DOWN) ? 1 : -1;
     if (page > 0u) {
-      unsigned nr = page == 4u ? 1u + DROP_COUNT : page == 2u ? 2u : 3u;
+      unsigned nr = page == 4u ? 1u + DROP_COUNT : page == 2u ? 6u : 3u;
       prow[page] = (unsigned)(((int)prow[page] + d + (int)nr) % (int)nr);
       return;
     }
@@ -708,6 +725,10 @@ void bb_menu_tick(unsigned held0) {
         else { batV = wrap_add(batV, 0u, 4u, d); ram_set(W_BAT, batV); }
       } else if (page == 2u) {
         if (prow[2] == 0u) { cntV = wrap_add(cntV, 1u, 5u, d); }
+        else if (prow[2] == 1u) { spdV = wrap_add(spdV, 1u, 4u, d); }
+        else if (prow[2] == 2u) { rngV = wrap_add(rngV, 1u, 9u, d); }
+        else if (prow[2] == 3u) { kickV = kickV ? 0u : 1u; }
+        else if (prow[2] == 4u) { punchV = punchV ? 0u : 1u; }
         else { gbV = gbV ? 0u : 1u; ram_set(W_GBOM, gbV); }
       } else if (page == 3u) {
         if (prow[3] == 0u) { blkV = wrap_add(blkV, 0u, 3u, d); }
@@ -839,6 +860,18 @@ static void claim_scan(void) {
     }
   }
 }
+/* Starting loadout (BTL-4): raise seat-1 fields to menu targets, mirroring
+   the COUNT grant. Pickup-matched fields: speed 80e0/80f0, range
+   80e2/80e4/80f2, punch 80fe, kick 80ff. Seat 1 only, like COUNT. */
+static void loadout_apply(void) {
+  if (ram_get(0x80e0u) < spdV) ram_set(0x80e0u, spdV);
+  if (ram_get(0x80f0u) < spdV) ram_set(0x80f0u, spdV);
+  if (ram_get(0x80e2u) < rngV) ram_set(0x80e2u, rngV);
+  if (ram_get(0x80e4u) < rngV) ram_set(0x80e4u, rngV);
+  if (ram_get(0x80f2u) < rngV) ram_set(0x80f2u, rngV);
+  if (kickV && !ram_get(0x80ffu)) ram_set(0x80ffu, 1u);
+  if (punchV && !ram_get(0x80feu)) ram_set(0x80feu, 1u);
+}
 static void round_service(void) {
   unsigned live, base, i;
   int bombs;
@@ -853,6 +886,7 @@ static void round_service(void) {
   }
   if (prevLive > 64u && !gateArmed) {
     if (ram_get(W_CNT) < cntV) ram_set(W_CNT, cntV);
+    loadout_apply();
     applyWait = 1u; stableN = 0u; lastC02 = 0u;
     gateArmed = 1u; topTick = 0u; oamLow = 0u; timerSeen = 0u; sudWait = 0u;
   }
@@ -872,13 +906,15 @@ static void round_service(void) {
   }
   if (++topTick < 32u) return;
   topTick = 0u;
-  if (ram_get(W_CNT) >= cntV) return;
   base = (unsigned)PPU_bgTilemapAdr(g_ppu, 1);
   bombs = 0;
   for (i = 0u; i < 1024u; i++) {
     if ((((unsigned)g_ppu->vram[(base + i) & 0x7FFFu]) & 0xFF00u) == 0x0500u) { bombs = 1; break; }
   }
-  if (!bombs) ram_set(W_CNT, cntV);
+  if (!bombs) {
+    if (ram_get(W_CNT) < cntV) ram_set(W_CNT, cntV);
+    loadout_apply();
+  }
 }
 
 void bb_menu_postsim(void) {
