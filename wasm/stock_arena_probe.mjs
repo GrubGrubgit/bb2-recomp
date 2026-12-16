@@ -115,13 +115,13 @@ check((rb(0x1ccd)&7)===stage,'wrong displayed stage latch');
 console.log('SETUP',JSON.stringify({stage,frame,seats:seats(),image:shot('setup')}));
 const loadout=(process.env.BB_LOADOUT||'').split(',').filter(Boolean);
 if(loadout.length){
- const spec={spd:1,rng:1,kick:false,punch:false};
- for(const tok of loadout){ if(tok.startsWith('spd'))spec.spd=+tok.slice(3); else if(tok.startsWith('rng'))spec.rng=+tok.slice(3); else if(tok==='kick')spec.kick=true; else if(tok==='punch')spec.punch=true; else throw Error('bad BB_LOADOUT '+tok); }
- check(spec.spd>=1&&spec.spd<=4&&spec.rng>=1&&spec.rng<=9,'loadout spec range');
+ const spec={cnt:1,spd:1,rng:1,kick:false,punch:false};
+ for(const tok of loadout){ if(tok.startsWith('cnt'))spec.cnt=+tok.slice(3); else if(tok.startsWith('spd'))spec.spd=+tok.slice(3); else if(tok.startsWith('rng'))spec.rng=+tok.slice(3); else if(tok==='kick')spec.kick=true; else if(tok==='punch')spec.punch=true; else throw Error('bad BB_LOADOUT '+tok); }
+ check(spec.cnt>=1&&spec.cnt<=5&&spec.spd>=1&&spec.spd<=4&&spec.rng>=1&&spec.rng<=9,'loadout spec range');
  tap(0x800);tap(0x800);check(ex.bb_menu_page()===2,'expected PG2 for loadout');
  let cur=0; const gotoRow=r=>{const d=(r-cur+6)%6; for(let i=0;i<d;i++)tap(0x20); cur=r;};
  const setRow=(r,times)=>{gotoRow(r); for(let i=0;i<times;i++)tap(0x80);};
- setRow(1,spec.spd-1); setRow(2,spec.rng-1);
+ setRow(0,spec.cnt-1); setRow(1,spec.spd-1); setRow(2,spec.rng-1);
  if(spec.kick)setRow(3,1);
  if(spec.punch)setRow(4,1);
  globalThis.__loadoutSpec=spec; shot('loadout');
@@ -212,10 +212,13 @@ if(drops){
 }
 if(loadout.length){
  const spec=globalThis.__loadoutSpec;
- check(rb(0x80e0)===spec.spd&&rb(0x80f0)===spec.spd,'start speed not applied');
- check(rb(0x80e2)===spec.rng&&rb(0x80e4)===spec.rng&&rb(0x80f2)===spec.rng,'start range not applied');
- check((rb(0x80ff)===1)===spec.kick,'start kick mismatch');
- check((rb(0x80fe)===1)===spec.punch,'start punch mismatch');
+ for(let s=0;s<4;s++){ const b=0x80e0+s*0x100;
+  check(rb(b)===spec.spd&&rb(b+0x10)===spec.spd,'start speed not applied seat '+s);
+  check(rb(b+2)===spec.rng&&rb(b+4)===spec.rng&&rb(b+0x12)===spec.rng,'start range not applied seat '+s);
+  check(rb(b+0x11)===spec.cnt,'start count not applied seat '+s);
+  check((rb(b+0x1f)===1)===spec.kick,'start kick mismatch seat '+s);
+  check((rb(b+0x1e)===1)===spec.punch,'start punch mismatch seat '+s);
+ }
  console.log('LOADOUT_OK',JSON.stringify(spec));
 }
 if(custom){check(custom==="noop" || (stage===0 && ["edit","stock"].includes(custom)),"BB_CUSTOM_ARENA expects noop on any stage, or edit/stock on stage 0");console.log("POOL_BEFORE",frame,JSON.stringify(initialPool),mapCell());if(custom!=="stock")applyEditor();const after=poolInfo();check(after.ordered===initialPool.ordered,"editor changed pool");console.log("POOL_AFTER_APPLY",frame,JSON.stringify(after),mapCell());}

@@ -860,17 +860,25 @@ static void claim_scan(void) {
     }
   }
 }
-/* Starting loadout (BTL-4): raise seat-1 fields to menu targets, mirroring
-   the COUNT grant. Pickup-matched fields: speed 80e0/80f0, range
-   80e2/80e4/80f2, punch 80fe, kick 80ff. Seat 1 only, like COUNT. */
+/* Starting loadout (BTL-4): raise every seat's fields to menu targets.
+   Per-seat structs sit at 0x80e0 + seat*0x100 (batteries 17-25: identical
+   offsets for all seats, verified by movement, bomb-count decrement on
+   placement, and native pickup diffs). Fields rel. base: speed +00/+10,
+   range +02/+04/+12, count +11, punch +1e, kick +1f. Grants only raise
+   fields, so pickups above target are preserved. */
 static void loadout_apply(void) {
-  if (ram_get(0x80e0u) < spdV) ram_set(0x80e0u, spdV);
-  if (ram_get(0x80f0u) < spdV) ram_set(0x80f0u, spdV);
-  if (ram_get(0x80e2u) < rngV) ram_set(0x80e2u, rngV);
-  if (ram_get(0x80e4u) < rngV) ram_set(0x80e4u, rngV);
-  if (ram_get(0x80f2u) < rngV) ram_set(0x80f2u, rngV);
-  if (kickV && !ram_get(0x80ffu)) ram_set(0x80ffu, 1u);
-  if (punchV && !ram_get(0x80feu)) ram_set(0x80feu, 1u);
+  unsigned seat, b;
+  for (seat = 0u; seat < 4u; seat++) {
+    b = 0x80e0u + seat * 0x100u;
+    if (ram_get(b + 0x11u) < cntV) ram_set(b + 0x11u, cntV);
+    if (ram_get(b + 0x00u) < spdV) ram_set(b + 0x00u, spdV);
+    if (ram_get(b + 0x10u) < spdV) ram_set(b + 0x10u, spdV);
+    if (ram_get(b + 0x02u) < rngV) ram_set(b + 0x02u, rngV);
+    if (ram_get(b + 0x04u) < rngV) ram_set(b + 0x04u, rngV);
+    if (ram_get(b + 0x12u) < rngV) ram_set(b + 0x12u, rngV);
+    if (kickV && !ram_get(b + 0x1fu)) ram_set(b + 0x1fu, 1u);
+    if (punchV && !ram_get(b + 0x1eu)) ram_set(b + 0x1eu, 1u);
+  }
 }
 static void round_service(void) {
   unsigned live, base, i;
@@ -885,7 +893,6 @@ static void round_service(void) {
     return;
   }
   if (prevLive > 64u && !gateArmed) {
-    if (ram_get(W_CNT) < cntV) ram_set(W_CNT, cntV);
     loadout_apply();
     applyWait = 1u; stableN = 0u; lastC02 = 0u;
     gateArmed = 1u; topTick = 0u; oamLow = 0u; timerSeen = 0u; sudWait = 0u;
@@ -912,7 +919,6 @@ static void round_service(void) {
     if ((((unsigned)g_ppu->vram[(base + i) & 0x7FFFu]) & 0xFF00u) == 0x0500u) { bombs = 1; break; }
   }
   if (!bombs) {
-    if (ram_get(W_CNT) < cntV) ram_set(W_CNT, cntV);
     loadout_apply();
   }
 }
