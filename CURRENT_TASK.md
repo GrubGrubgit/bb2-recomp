@@ -1152,3 +1152,5 @@ Verification (final build 719745 bytes SHA-256 a324adb2530245ce9a3daee30f0c42939
 - Stock regression on final build: stock_arena_probe stage0 NATIVE_POOL ordered=5d0c5adde610aade unchanged, POOL_NEXT 1d779be4e06c5112 (~/stockreg_final.log). Device wasm/stock_arena_probe.mjs updated for 6 pages (flip loops).
 
 Still open (future, user design choice): per-player choose/assigned prize modes — feasible via round-gate struct writes for bomb/speed/punch/kick/heart (offsets above); SLOW per-player assignment blocked on the unproven flag. MAP+GB_OFF is a no-op by design (no wheel, no natural landing).
+
+- RULE CLARIFIED by user 2026-12-17: work in the device tree only, never develop/edit in Perchance src/ — but src/ is a mirror that MUST be kept byte-synced with the device build (wasm/out/bb2.wasm -> src/bb2.wasm, wasm/www/bb_net.js -> src/bb_net.js, wasm/www/bb_shell.js -> src/bb_shell.js, sha256-verify after transfer) after every device commit/push. The stale src/ mirror found 2026-12-17 was a sync lapse, not rule compliance; synced that day (719745 a324adb2 / 50479 bf116689 / 24990 e27dc542).
