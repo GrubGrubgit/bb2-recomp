@@ -1118,3 +1118,37 @@ Verification (final build 717061 bytes SHA-256 56c1996312ca7f36bfb884d2296c3a6ac
 - net_cfg_smoke.mjs + net_sync_smoke.mjs OK. Stock regression: stock_arena_probe stage 0 exit 0, NATIVE_POOL ordered 5d0c5adde610aade unchanged.
 
 Still open in NET-1: live two-client sessions in real browsers (create/join/launch over relay/PeerJS/WebRTC with the release build), reconnect/failure handling, release-client frame budget. The headless two-instance probe is not that gate. Perchance create/join click paths remain partial (relay passthrough for sync/rdy/cfg is wired).
+
+## 2026-12-16/17 BTL-2 natural sudden death — DONE (nat2-nat10, micro2-7; device bb_menu.c fixes)
+
+Stock native option check: stock setup rows are COM/BATTLE/TIME/GBOMB only — no native sudden-death option (nat8 stock control: expiry with 2 survivors, both die at stock time-up, sqz NEVER).
+
+Findings on the way:
+- GB flyover (gb2): trigger = master timer remaining ~37-38s (banner phase ~200f, then flame sprite circuits the FULL perimeter row1->col14->row11->col1 leaving 0x00c1 flame cells). NOT gated by G-BOMBER option byte 0x1cab (nat2 sudon GB_OFF identical). Interior cells >=2 off the perimeter are flame-safe; ring cells r5-7/c5-11 safe from all sudden rings.
+- Pocket park proof (micro2-7, nat7/nat8): bomb (3,1)->(3,2), bomb (3,2)->(3,3) standable [80,80]-ish; symmetric BL pocket (9,3). (3,2) itself is NOT safe (flame adjacency); (3,3)/(9,3) survive the full sweep.
+
+Fix 1 (sudden lull): round_service cleared roundLive and reset sqzStage/timerSeen/sudWait EVERY frame when total OAM live <6 (two players = 4 sprites), so natural sudden death never fired with exactly 2 survivors (forced-expiry tests kept >=3 players, hiding it). Fix: player_sprites_c() counts player-attr OAM; in the lull branch, if roundLive && playerSprites>=4, skip resets and call sudden_tick (+claim_scan when itmV2). Gate-arm branch also sqzStage=0.
+
+Fix 2 (ITEMS claim): plant_items accepted only staging 0x20 floors (stage0: only (2,1),(1,1) planted) and never set the wall-table marker stock pickup keys on. Now accepts 0x0A floors too and writes wall 0x44 at planted cells. claim_scan previously keyed on staging==0x00, but real blast-drop staging is never 0x00 (dense log: stag 02->e0..->02 while BG2 ->1602 and wall ->0x44). Claim now also fires on wall==0x44 + BG2 word 0x16xx, clearing wall->0, staging->08, BG2->1808 (same frame in dense retest).
+
+Natural proof (nat8 sudon, TIME=1:00+SUDDEN=ON via normal UI, no timer/WRAM writes; log ~/nat8_sudon2.log): parks ok, GB sweep kills seats 1,2, expiry t12=0 ~rel3800, sqz 0->1->2->3->4 rel3825-4600 (occupants pushed E by ring2), both remaining die simultaneously at stock time-up rel5175 (draw, win=0), round 2 clean. Controls sudoff (~/nat8_sudoff.log) and stock (~/nat8_stock.log) identical: sqz never, both die rel4100. ITEMS=NONE: blast drop claimed within 1 frame (wall44 ->0, bg2 1602->1808). ITEMS=ALL: plants +(1,1) spawn-collect and (1,2) drive-E collect proven (cnt raises); (2,1) planted item did not collect after 200f standing on it — cell-specific quirk, documented, non-blocking.
+
+## 2026-12-16/17 Golden Bomber prize roulette research (gb2-gb23) + PG5 BONUS implementation
+
+Research (device logs ~/gb*.log, workspace scratch/gb*.mjs): match-end flow scoreboard (~1255f) -> ROULETTE (only if G-BOMBER 0x1cab=1; gb20: GB_OFF skips wheel entirely) -> SINGLE/TAG auto -> stock STAGE select -> next match. Wheel: 6 fixed OAM icon slots, highlight (attr=0) cycles clockwise decelerating, ~1150f total, FULLY autonomous (A tap/hold pad0/pad3 at delays 0/600/all inert, gb6/gb8). At stop (rouletteStart+1050f) stock writes winner word 0x1caf and prize byte 0x1cb1 (gb7 dense watch). Prize applies at next-match setup, persists EVERY round of that match (gb19 first-to-3), replaced (not stacked) at next roulette.
+
+Slot -> prize (clockwise from top; anchors landed BR/TL/BL): T=0 BOMBUP (+01/+11:=2), TR=1 SPEEDUP (+00/+10:=2), BR=2 PUNCH (+1e=1), B=3 KICK (+1f=1), BL=4 HEART (+0x0f=1 armed; consumed on hit, invuln blink ~200f, gb16/gb17), TL=5 SLOW (no change in winner 256B struct, gb10; no speed/fuse effect at lvl1/lvl2, gb12; WRAM uint-diff candidates 0x5dae word=0xFFFF, 0x5e5b=0x10 — mechanism unproven). Customization hook probe-proven (gb9 POKEV enum): rewriting 0x1cb1 between stop-write and next-match setup changes the applied prize.
+
+Implementation (bb_menu.c, NPAGES 5->6): PG5 BONUS page (rows MODE/AWARD/SLOT T..TL; scrolling draw like PG4). prize_tick() in bb_menu_postsim (!takeover): while scoreboard flag 0x1cad==1, FF-arms, latches natural idx at stop-write, rewrites mapped idx every frame (FIXED->award; MAP->slotMap[latch]). Settings pack 48->53 bits (prizeMode 48-49, prizeFixed 50-52; apply rejects >53 bits / mode>2 / fixed>5). Slotmap NOT packed (local-only; netplay MAP divergence caveat). dbg9 prize bits 17-24 (mode/fixed/latch; latch init 0xFF->7). Defaults STOCK.
+
+GB_OFF bugs found by gb23 (first run wroteAt=-1, f0f3=0):
+1. Cached gbV stale: PG0 stock GBOMB row (myrow<=3) returns early in our Left/Right handler, so stock toggles WRAM itself (byte reads 0) but gbV local stays 1 — FIXED+GB_OFF branch (gbV==0 gate) never fired. Fix: prize_tick reads ram_get(W_GBOM)&1 directly; threshold sbFrames>2600 -> >300 (scoreboard alone ~1255f).
+2. Stock does not apply the prize byte at all when G-BOMBER is OFF (byte reset to 0xFF at setup, gb21 GB_ON keeps 4 at live): FIXED+GB_OFF now latches (seat,idx) at scoreboard time and prize_apply() writes the winner struct once per round at the round gate (line ~1057 next to loadout_apply; raise-only bomb/speed, heart flag set, SLOW no-op). Active flag cleared when the wheel path grants (GBOM=1 fall-through rewrite), on mode==STOCK, at init.
+
+Verification (final build 719745 bytes SHA-256 a324adb2530245ce9a3daee30f0c42939e2bb4f52a03be9d00e90243c715b44c, out/www synced):
+- gb21 FIXED/HEART wheel: dbg9 mode=1 fixed=4, natural latch BR=2 rewritten to 4, M2 winner +0x0f=1. PG5 screenshot scratch/shots/gb21-pg5.png.
+- gb22 MAP/wheel: mode=2, latch=2 -> slotMap[2]=4 HEART, byte held 4 through nav, M2 f0f3=1 (~/gb22.log).
+- gb23 FIXED+GB_OFF (GB_OFF=1): PRIZE-WRITTEN prizeByte=4 word1caf=0003 latch=4, held through nav, M2 f0f3=1 via direct apply (~/gb23.log; first two runs documented above were the two bugs).
+- Stock regression on final build: stock_arena_probe stage0 NATIVE_POOL ordered=5d0c5adde610aade unchanged, POOL_NEXT 1d779be4e06c5112 (~/stockreg_final.log). Device wasm/stock_arena_probe.mjs updated for 6 pages (flip loops).
+
+Still open (future, user design choice): per-player choose/assigned prize modes — feasible via round-gate struct writes for bomb/speed/punch/kick/heart (offsets above); SLOW per-player assignment blocked on the unproven flag. MAP+GB_OFF is a no-op by design (no wheel, no natural landing).

@@ -32,7 +32,7 @@
 #define MY_LOCK 120
 #define PAGE_LOCK 20
 #define CUSTOM_LOCK 30
-#define NPAGES 5
+#define NPAGES 6
 static const char *TIME_LBL[5] = {"1:00","2:00","3:00","5:00","INF"};
 #define DETECT_N 5
 #define NROWS 6
@@ -58,6 +58,10 @@ static const unsigned char DRAW_ROW[2] = {42, 44};
 #define W_BAT  0x1CA7u
 #define W_TIME 0x1CA9u
 #define W_GBOM 0x1CABu
+#define W_SB 0x1CADu
+#define W_PCR 0x1CAFu
+#define W_PRZ 0x1CB1u
+#define W_WIN 0x5C3Eu
 #define W_CNT  0x80F1u
 #define W_T12  0x5E12u
 #define ST_BASE 0x1A0C0u
@@ -86,6 +90,11 @@ static unsigned dropWeight[DROP_COUNT];
 static unsigned comV, timeV, batV, cntV, gbV;
 static unsigned spdV, rngV, kickV, punchV;
 static unsigned blkV, itmV, sudV;
+static unsigned prizeMode, prizeFixed, prizeLatch, prizeArmed, prizeDone, prizeSbFrames;
+static unsigned prizeSeat, prizeIdxA, prizeActive;
+static unsigned slotMap[6];
+static const char *PRZ_LBL[6] = {"BOMB UP", "SPEED UP", "PUNCH", "KICK", "HEART", "SLOW"};
+static const char *PRZMODE_LBL[3] = {"STOCK", "FIXED", "MAP"};
 static unsigned sqzStage;
 static unsigned applyWait, lastC02, stableN, roundLive;
 static unsigned arenaRound;
@@ -151,7 +160,8 @@ void bb_menu_loadout_settings_restore(unsigned v) {
 /* Unified host-settings pack for netplay launch sync (JS transports it as a
    decimal string). Layout (48 bits): com 0-3, time 4-6, bat 7-9, cnt 10-12,
    gb 13, spd 14-16, rng 17-20, kick 21, punch 22, blk 23-24, itm 25-26,
-   sud 27, drops 28-47. */
+   sud 27, drops 28-47, prizeMode 48-49, prizeFixed 50-52. The slot map
+   (PG5) is local-only and not packed. */
 unsigned long long bb_menu_settings_pack(void) {
   unsigned long long v = 0;
   v |= (unsigned long long)(comV & 15u);
@@ -167,6 +177,8 @@ unsigned long long bb_menu_settings_pack(void) {
   v |= (unsigned long long)(itmV & 3u) << 25;
   v |= (unsigned long long)(sudV & 1u) << 27;
   v |= (unsigned long long)bb_menu_drop_settings() << 28;
+  v |= (unsigned long long)(prizeMode & 3u) << 48;
+  v |= (unsigned long long)(prizeFixed & 7u) << 50;
   return v;
 }
 void bb_menu_settings_apply(unsigned long long v) {
@@ -174,11 +186,13 @@ void bb_menu_settings_apply(unsigned long long v) {
   unsigned lo = (unsigned)((v >> 10) & 7u) | ((unsigned)((v >> 14) & 7u) << 4) |
               ((unsigned)((v >> 17) & 15u) << 8) | ((unsigned)((v >> 21) & 1u) << 16) |
               ((unsigned)((v >> 22) & 1u) << 17);
-  if (v >> 48) return;
+  if (v >> 53) return;
+  if (((v >> 48) & 3u) > 2u || ((v >> 50) & 7u) > 5u) return;
   if (!bb_menu_loadout_settings_valid(lo) || !bb_menu_drop_settings_valid(drops)) return;
   if ((v & 15u) > 8u || ((v >> 4) & 7u) > 4u || ((v >> 7) & 7u) > 4u) return;
   comV = v & 15u; timeV = (v >> 4) & 7u; batV = (v >> 7) & 7u;
   gbV = (v >> 13) & 1u; blkV = (v >> 23) & 3u; itmV = (v >> 25) & 3u; sudV = (v >> 27) & 1u;
+  prizeMode = (unsigned)((v >> 48) & 3u); prizeFixed = (unsigned)((v >> 50) & 7u);
   bb_menu_loadout_settings_restore(lo);
   bb_menu_drop_settings_restore(drops);
 }
@@ -584,6 +598,25 @@ static void m_redraw(void) {
     m_text(16, 35, "PG1 RULES L R", M_LIT);
     return;
   }
+  if (page == 5u) {
+    static const char *const names5[] = {"MODE", "AWARD", "SLOT T", "SLOT TR", "SLOT BR", "SLOT B", "SLOT BL", "SLOT TL"};
+    unsigned row = prow[5], first = row < 3u ? 0u : row - 2u, x, y, i;
+    for (y = 0; y < 45u; ++y)
+      for (x = 8u; x < 152u; ++x)
+        m_px[y * M_PW + x] = 0x94a5u;
+    for (i = first; i < first + 3u; ++i) {
+      unsigned color = i == row ? M_ACC : M_LIT;
+      int line = 2 + 11 * (int)(i-first);
+      const char *val;
+      if (i == 0u) val = PRZMODE_LBL[prizeMode];
+      else if (i == 1u) val = PRZ_LBL[prizeFixed];
+      else val = PRZ_LBL[slotMap[i - 2u]];
+      m_text(16, line, names5[i], color);
+      m_text(80, line, val, color);
+    }
+    m_text(16, 35, "PG5 BONUS L R", M_LIT);
+    return;
+  }
   if (page == 4u) {
     static const char *const rates[] = {"STOCK", "OFF", "HALF", "2X"};
     static const char *const weights[] = {"OFF", "1X", "2X"};
@@ -649,7 +682,7 @@ static void m_redraw(void) {
 static void arm_takeover(void) {
   unsigned w;
   takeover = 1; stable = 0; mylock = 0; tk_frames = 0; sel = 0;
-  page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u;
+  page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u; prow[5] = 0u;
   bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
   pagelock = 0u; savedCur = 3u;
   comV = ram_get(W_COM) & 15u; if (comV > 8u) comV = 8u;
@@ -673,7 +706,10 @@ static void disarm_takeover(void) {
 void bb_menu_init(void) {
   takeover = 0; stable = 0; prev_held = 0; mylock = 0; tk_frames = 0;
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
-  page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u;
+  page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u; prow[5] = 0u;
+  prizeMode = 0u; prizeFixed = 0u; prizeLatch = 0xFFu; prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u;
+  prizeSeat = 0u; prizeIdxA = 0u; prizeActive = 0u;
+  slotMap[0] = 0u; slotMap[1] = 1u; slotMap[2] = 2u; slotMap[3] = 3u; slotMap[4] = 4u; slotMap[5] = 5u;
   bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
   comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; spdV = 1u; rngV = 1u; kickV = 0u; punchV = 0u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
   arenaRound = 0u;
@@ -741,7 +777,7 @@ unsigned bb_menu_gtile(unsigned gi) {
   return bg_tile[gi] < 0 ? 0xFFFFu : (unsigned)bg_tile[gi];
 }
 unsigned bb_menu_dbg_mask(void) { return 0; }
-unsigned bb_menu_dbg9(void) { return blkV | (itmV << 4u) | (sudV << 8u) | (roundLive ? 1u << 12u : 0u) | (applyWait ? 1u << 13u : 0u) | ((sqzStage & 7u) << 14u); }
+unsigned bb_menu_dbg9(void) { return blkV | (itmV << 4u) | (sudV << 8u) | (roundLive ? 1u << 12u : 0u) | (applyWait ? 1u << 13u : 0u) | ((sqzStage & 7u) << 14u) | (prizeMode << 17u) | ((prizeFixed & 7u) << 19u) | ((prizeLatch & 7u) << 22u); }
 
 void bb_menu_tick(unsigned held0) {
   unsigned edge, myrow;
@@ -791,7 +827,7 @@ void bb_menu_tick(unsigned held0) {
   if (edge & (PAD_UP | PAD_DOWN)) {
     int d = (edge & PAD_DOWN) ? 1 : -1;
     if (page > 0u) {
-      unsigned nr = page == 4u ? 1u + DROP_COUNT : page == 2u ? 6u : 3u;
+      unsigned nr = page == 5u ? 8u : page == 4u ? 1u + DROP_COUNT : page == 2u ? 6u : 3u;
       prow[page] = (unsigned)(((int)prow[page] + d + (int)nr) % (int)nr);
       return;
     }
@@ -821,6 +857,10 @@ void bb_menu_tick(unsigned held0) {
         if (prow[3] == 0u) { blkV = wrap_add(blkV, 0u, 3u, d); }
         else if (prow[3] == 1u) { itmV = wrap_add(itmV, 0u, 2u, d); }
         else { sudV = sudV ? 0u : 1u; }
+      } else if (page == 5u) {
+        if (prow[5] == 0u) { prizeMode = wrap_add(prizeMode, 0u, 2u, d); }
+        else if (prow[5] == 1u) { prizeFixed = wrap_add(prizeFixed, 0u, 5u, d); }
+        else { unsigned i = prow[5] - 2u; slotMap[i] = wrap_add(slotMap[i], 0u, 5u, d); }
       } else {
         if (prow[4] == 0u) dropRate = wrap_add(dropRate, 0u, 3u, d);
         else { unsigned i = prow[4]-1u; dropWeight[i] = wrap_add(dropWeight[i], 0u, 2u, d); }
@@ -853,6 +893,22 @@ static unsigned oam_live_c(void) {
     unsigned w1 = (unsigned)g_ppu->oam[e * 2u + 1u];
     if (w0 == 0u && w1 == 0u) continue;
     if ((w0 & 0xFFu) == 255u && ((w0 >> 8) & 0xFFu) == 224u) continue;
+    n++;
+  }
+  return n;
+}
+
+/* Player-sprite count (2 OAM entries per bomber; word1 attr pattern
+   0x2000 masked 0xF900, same filter as the JS pos() probe). Used to
+   keep sudden death alive in late rounds where total OAM < 6. */
+static unsigned player_sprites_c(void) {
+  unsigned e, n = 0u;
+  if (!g_ppu) return 0u;
+  for (e = 0u; e < 128u; e++) {
+    unsigned w0 = (unsigned)g_ppu->oam[e * 2u];
+    unsigned w1 = (unsigned)g_ppu->oam[e * 2u + 1u];
+    if (w0 == 0u || w0 == 0xE0FFu) continue;
+    if ((w1 & 0xF900u) != 0x2000u) continue;
     n++;
   }
   return n;
@@ -904,9 +960,12 @@ static void plant_items(unsigned n) {
   for (i = 0u; i < 6u && done < n; i++) {
     unsigned r = P[i][0], c = P[i][1];
     unsigned st = ST_BASE + r * ST_PITCH + c * 2u;
-    if (ram_get(st) != 0x20u) continue;
+    unsigned sv = ram_get(st);
+    if (sv != 0x20u && sv != 0x0Au) continue;
     ram_set(st, 0x00u);
     ram_set(st + (ST_MIRR - ST_BASE), 0x00u);
+    ram_set(WALL_BASE + r * WALL_STRIDE + c * 2u, 0x44u);
+    ram_set(WALL_BASE + r * WALL_STRIDE + c * 2u + 1u, 0x00u);
     vram_wwrite(base + (r + 3u) * 32u + c, 0x1600u);
     done++;
   }
@@ -940,9 +999,17 @@ static void claim_scan(void) {
   for (r = 0u; r < 13u; r++) {
     for (c = 0u; c < 17u; c++) {
       unsigned st = ST_BASE + r * ST_PITCH + c * 2u;
-      if (ram_get(st) != 0x00u) continue;
+      unsigned w = WALL_BASE + r * WALL_STRIDE + c * 2u;
+      unsigned drop = (ram_get(st) == 0x00u);
+      if (!drop && ram_get(w) == 0x44u && ram_get(w + 1u) == 0x00u && g_ppu) {
+        unsigned bw = (unsigned)g_ppu->vram[(base + (r + 3u) * 32u + c) & 0x7FFFu];
+        drop = ((bw >> 8) == 0x16u);
+      }
+      if (!drop) continue;
       ram_set(st, 0x08u);
       ram_set(st + (ST_MIRR - ST_BASE), 0x08u);
+      ram_set(w, 0x00u);
+      ram_set(w + 1u, 0x00u);
       if (g_ppu) vram_wwrite(base + (r + 3u) * 32u + c, 0x1808u);
     }
   }
@@ -967,11 +1034,45 @@ static void loadout_apply(void) {
     if (punchV && !ram_get(b + 0x1eu)) ram_set(b + 0x1eu, 1u);
   }
 }
+/* Direct struct apply for FIXED+GB_OFF: stock resets the prize byte at
+   setup without applying when G-BOMBER is OFF (gb23), so the latched
+   fixed prize is written to the winner's seat struct once per round at
+   the round gate (same pattern as loadout_apply). Raise-only for
+   bomb/speed so user loadout settings win; heart flag set outright.
+   SLOW (idx5) has no known struct effect: nothing to write. */
+static void prize_apply(void) {
+  unsigned b;
+  if (!prizeActive || prizeSeat > 3u) return;
+  b = 0x80e0u + prizeSeat * 0x100u;
+  if (prizeIdxA == 0u) {
+    if (ram_get(b + 0x01u) < 2u) ram_set(b + 0x01u, 2u);
+    if (ram_get(b + 0x11u) < 2u) ram_set(b + 0x11u, 2u);
+  } else if (prizeIdxA == 1u) {
+    if (ram_get(b + 0x00u) < 2u) ram_set(b + 0x00u, 2u);
+    if (ram_get(b + 0x10u) < 2u) ram_set(b + 0x10u, 2u);
+  } else if (prizeIdxA == 2u) {
+    if (!ram_get(b + 0x1eu)) ram_set(b + 0x1eu, 1u);
+  } else if (prizeIdxA == 3u) {
+    if (!ram_get(b + 0x1fu)) ram_set(b + 0x1fu, 1u);
+  } else if (prizeIdxA == 4u) {
+    ram_set(b + 0x0fu, 1u);
+  }
+}
 static void round_service(void) {
   unsigned live, base, i;
   int bombs;
   if (!g_ppu) return;
   live = oam_live_c();
+  if ((live < 6u || live > 64u) && roundLive && player_sprites_c() >= 4u) {
+    /* Late round: two+ bombers alive but few total OAM entries.
+       Keep sudden-death state (sqzStage/timerSeen/sudWait) ticking. */
+    if (!applyWait) {
+      sudden_tick();
+      if (itmV == 2u) claim_scan();
+    }
+    prevLive = live;
+    return;
+  }
   if (live < 6u || live > 64u) {
     applyWait = 0u; stableN = 0u; roundLive = 0u; gateArmed = 0u;
     if (live < 6u) { oamLow = 1u; topTick = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; }
@@ -981,8 +1082,9 @@ static void round_service(void) {
   }
   if (prevLive > 64u && !gateArmed) {
     loadout_apply();
+    prize_apply();
     applyWait = 1u; stableN = 0u; lastC02 = 0u;
-    gateArmed = 1u; topTick = 0u; oamLow = 0u; timerSeen = 0u; sudWait = 0u;
+    gateArmed = 1u; topTick = 0u; oamLow = 0u; timerSeen = 0u; sudWait = 0u; sqzStage = 0u;
   }
   prevLive = live;
   if (applyWait) {
@@ -1010,10 +1112,43 @@ static void round_service(void) {
   }
 }
 
+/* Golden Bomber prize roulette customization. Stock writes winner word
+   0x1CAF and prize index byte 0x1CB1 at wheel stop (both 0xFF before);
+   the prize is applied at next-match setup. While the scoreboard flag
+   0x1CAD is set, latch the natural index at the stop-write and rewrite
+   the mapped index every frame. FIXED also grants with GB OFF (no wheel):
+   once the scoreboard has settled (sbFrames>300), write winner + fixed
+   index directly. GBOM is read from WRAM, not the cached gbV: the stock
+   PG0 GBOMB row toggles the byte itself (our handler passes it through),
+   so gbV can be stale. */
+static void prize_tick(void) {
+  unsigned sb, pb;
+  if (prizeMode == 0u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; prizeActive = 0u; return; }
+  sb = ram_get(W_SB);
+  if (sb != 1u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; return; }
+  prizeSbFrames++;
+  if (prizeMode == 1u && (ram_get(W_GBOM) & 1u) == 0u && !prizeDone && prizeSbFrames > 300u) {
+    unsigned w = ram_get(W_WIN);
+    if (w <= 3u) {
+      ram_set(W_PCR, w); ram_set(W_PCR + 1u, 0u);
+      ram_set(W_PRZ, prizeFixed); ram_set(W_PRZ + 1u, 0u);
+      prizeLatch = prizeFixed; prizeDone = 1u;
+      prizeSeat = w; prizeIdxA = prizeFixed; prizeActive = 1u;
+    }
+    return;
+  }
+  pb = ram_get(W_PRZ);
+  if (pb == 0xFFu) { prizeArmed = 1u; return; }
+  if (!prizeArmed) return;
+  if (!prizeDone) { prizeLatch = pb; prizeDone = 1u; }
+  ram_set(W_PRZ, prizeMode == 1u ? prizeFixed : slotMap[prizeLatch > 5u ? 0u : prizeLatch]);
+  if (ram_get(W_GBOM) & 1u) prizeActive = 0u; /* wheel path: stock byte apply takes over */
+}
+
 void bb_menu_postsim(void) {
   if (!g_ppu) return;
   winner_tick();
-  if (!takeover) { round_service(); return; }
+  if (!takeover) { round_service(); prize_tick(); return; }
   tk_frames++;
   m_redraw();
 }

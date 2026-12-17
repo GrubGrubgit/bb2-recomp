@@ -125,13 +125,13 @@ if(loadout.length){
  if(spec.kick)setRow(3,1);
  if(spec.punch)setRow(4,1);
  globalThis.__loadoutSpec=spec; shot('loadout');
- tap(0x800);tap(0x800);tap(0x800);check(ex.bb_menu_page()===0&&ex.bb_menu_myrow()===5,'R should restore PG0 stage cursor');
+ for(let i=0;i<8&&ex.bb_menu_page()!==0;i++)tap(0x800);check(ex.bb_menu_page()===0&&ex.bb_menu_myrow()===5,'R should restore PG0 stage cursor');
 }
 const drops=process.env.BB_DROPS;
 if (drops) {
  const modes={stock:349524,off:349525,half:349526,double:349527,weighted:349544,fireOnly:349523,speedOff:349460,fullOff:349268,speedDouble:349588,fullDouble:349780,kickOff:348500,kickDouble:350548,punchOff:345428,punchDouble:353620,pwrOff:333140,pwrDouble:365908,maxOff:283988,maxDouble:415060,skullOff:87380,skullDouble:611668};
  check(Object.hasOwn(modes,drops),'invalid BB_DROPS mode');
- tap(0x400);check(ex.bb_menu_page()===4,'L should wrap to PG4');
+ for(let i=0;i<8&&ex.bb_menu_page()!==4;i++)tap(0x400);check(ex.bb_menu_page()===4,'L should wrap to PG4');
  if(drops==='off'||drops==='half'||drops==='double'||drops==='fireOnly') {
    if(drops==='off')tap(0x80);
    if(drops==='half'){tap(0x80);tap(0x80);}
@@ -153,7 +153,7 @@ if (drops) {
  }
  check(ex.bb_menu_drop_settings()===modes[drops],'wrong DROPS settings');
  shot('drops');
- tap(0x800);check(ex.bb_menu_page()===0&&ex.bb_menu_myrow()===5,'R should restore PG0 stage cursor');
+ for(let i=0;i<8&&ex.bb_menu_page()!==0;i++)tap(0x800);check(ex.bb_menu_page()===0&&ex.bb_menu_myrow()===5,'R should restore PG0 stage cursor');
 }
 run(setupIdle);tap(8);run(350);tap(8);run(300+offset);
 shot('first-live-check');
