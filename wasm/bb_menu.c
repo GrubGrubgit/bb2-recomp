@@ -1022,11 +1022,20 @@ static void claim_scan(void) {
    fields, so pickups above target are preserved. */
 static void loadout_apply(void) {
   unsigned seat, b;
+  /* Stock defaults: raising fields to 1 is the identity EXCEPT it would
+     undo stock effects that legitimately drop a field below 1 (the SLOW
+     prize decrements speed +00/+10 from 1 to 0 at setup; skull disease
+     lowers range). Skip entirely at defaults so stock behavior is exact. */
+  if (cntV == 1u && spdV == 1u && rngV == 1u && !kickV && !punchV) return;
   for (seat = 0u; seat < 4u; seat++) {
     b = 0x80e0u + seat * 0x100u;
     if (ram_get(b + 0x11u) < cntV) ram_set(b + 0x11u, cntV);
-    if (ram_get(b + 0x00u) < spdV) ram_set(b + 0x00u, spdV);
-    if (ram_get(b + 0x10u) < spdV) ram_set(b + 0x10u, spdV);
+    /* FIXED+GB_OFF SLOW: prize_apply already subtracted 1 at the gate;
+       don't let the periodic top-up raise the slowed seat back. */
+    if (!(prizeActive && prizeIdxA == 5u && prizeSeat == seat)) {
+      if (ram_get(b + 0x00u) < spdV) ram_set(b + 0x00u, spdV);
+      if (ram_get(b + 0x10u) < spdV) ram_set(b + 0x10u, spdV);
+    }
     if (ram_get(b + 0x02u) < rngV) ram_set(b + 0x02u, rngV);
     if (ram_get(b + 0x04u) < rngV) ram_set(b + 0x04u, rngV);
     if (ram_get(b + 0x12u) < rngV) ram_set(b + 0x12u, rngV);
@@ -1039,7 +1048,8 @@ static void loadout_apply(void) {
    fixed prize is written to the winner's seat struct once per round at
    the round gate (same pattern as loadout_apply). Raise-only for
    bomb/speed so user loadout settings win; heart flag set outright.
-   SLOW (idx5) has no known struct effect: nothing to write. */
+   SLOW (idx5) mirrors the stock DEC path: speed +00/+10 minus 1 (min 0;
+   level 0 is 0.5px/f in the derived-speed table). */
 static void prize_apply(void) {
   unsigned b;
   if (!prizeActive || prizeSeat > 3u) return;
@@ -1056,6 +1066,9 @@ static void prize_apply(void) {
     if (!ram_get(b + 0x1fu)) ram_set(b + 0x1fu, 1u);
   } else if (prizeIdxA == 4u) {
     ram_set(b + 0x0fu, 1u);
+  } else if (prizeIdxA == 5u) {
+    if (ram_get(b + 0x00u)) ram_set(b + 0x00u, ram_get(b + 0x00u) - 1u);
+    if (ram_get(b + 0x10u)) ram_set(b + 0x10u, ram_get(b + 0x10u) - 1u);
   }
 }
 static void round_service(void) {
