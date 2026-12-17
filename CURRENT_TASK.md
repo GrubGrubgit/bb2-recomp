@@ -1154,3 +1154,14 @@ Verification (final build 719745 bytes SHA-256 a324adb2530245ce9a3daee30f0c42939
 Still open (future, user design choice): per-player choose/assigned prize modes — feasible via round-gate struct writes for bomb/speed/punch/kick/heart (offsets above); SLOW per-player assignment blocked on the unproven flag. MAP+GB_OFF is a no-op by design (no wheel, no natural landing).
 
 - RULE CLARIFIED by user 2026-12-17: work in the device tree only, never develop/edit in Perchance src/ — but src/ is a mirror that MUST be kept byte-synced with the device build (wasm/out/bb2.wasm -> src/bb2.wasm, wasm/www/bb_net.js -> src/bb_net.js, wasm/www/bb_shell.js -> src/bb_shell.js, sha256-verify after transfer) after every device commit/push. The stale src/ mirror found 2026-12-17 was a sync lapse, not rule compliance; synced that day (719745 a324adb2 / 50479 bf116689 / 24990 e27dc542).
+
+## 2026-12-17 SLOW prize (idx5) research — reverse-speedup branch, stock no-op (gb24-gb28)
+
+Question (user): is slow just the reverse of the speed powerup? Answer: yes, structurally — but it never bites in stock battle.
+
+- gb24 (POKEV=5 vs POKEV=0 control, same timeline): full 128KB WRAM snapshot at M2 live differs in ONLY 4 bytes: 0x1cb1 prize byte (5 vs 0), 0x5c42 mirror (5 vs 0), winner +01/+11 (1 vs bombup 2). Speed slopes per-frame identical at field levels 1/2/3/4 (reach-56f: 26/22/16/13 both runs); fuse identical 145f from press.
+- gb26 (speed fields forced=4 every frame through nav): fields end at 4 at live when forcing stops only because of the forcing race — inconclusive alone; flame extent/duration identical (first84/last109/dur26/maxCol4 from col2 bomb = stock range2).
+- gb27 (force fields=4 during match1 only, stop at scoreboard): setup INIT wipes carried 4 -> 1 during nav (NAV2=4 -> NAV3 live=1) identically in poke5/poke0 controls; flame identical. So apply always sees field=1.
+- gb28 (bb_wlog write-trace of [0x5c00,0x9000) from roulette-end to live; POKEV=4 heart + POKEV=5): init frame f13891 — defaults written pc192f/1933/1952/1956/196a (+00/+01/+10/+11/+02/+12/+04 := 1), mirror 5c42:=prize at pc19e5, then prize branch: idx4 heart writes +0x0f (pc1a1e/1a21); idx5 writes ONLY +10 (pc1a01/1a04) and +00 (pc1a0d/1a10) — the same speed fields SPEEDUP sets to 2. Net idx5 effect on fields: clamped at init value 1 (snapshot byte-identical to control).
+
+Conclusion: idx5 = speed-down branch of the prize apply routine, but with stock init-to-1 before apply the decrement has no visible effect at any level — a dud prize in battle (same family as inert 1604). PG5 FIXED/MAP slow therefore also no-ops stock-faithfully (byte path GB ON; direct-apply idx5 writes nothing). Optional custom semantic if desired later: in prize_apply idx5, decrement winner speed fields by 1 (min 1) AFTER loadout raise at the gate — only bites when user loadout SPEED > 1.
