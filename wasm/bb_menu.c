@@ -58,6 +58,7 @@ static const unsigned char DRAW_ROW[2] = {42, 44};
 #define W_BAT  0x1CA7u
 #define W_TIME 0x1CA9u
 #define W_GBOM 0x1CABu
+#define W_GBOM_SH 0x5C5Cu
 #define W_SB 0x1CADu
 #define W_PCR 0x1CAFu
 #define W_PRZ 0x1CB1u
@@ -91,10 +92,13 @@ static unsigned comV, timeV, batV, cntV, gbV;
 static unsigned spdV, rngV, kickV, punchV;
 static unsigned blkV, itmV, sudV;
 static unsigned prizeMode, prizeFixed, prizeLatch, prizeArmed, prizeDone, prizeSbFrames;
-static unsigned prizeSeat, prizeIdxA, prizeActive;
+static unsigned prizeAssign[4], assignActive, gbomSuppressed;
+static unsigned randKind, randCycle, pickEach[4], prevPadPs[5], eachReady;
 static unsigned slotMap[6];
 static const char *PRZ_LBL[6] = {"BOMB UP", "SPEED UP", "PUNCH", "KICK", "HEART", "SLOW"};
-static const char *PRZMODE_LBL[3] = {"STOCK", "FIXED", "MAP"};
+static const char *PRZMODE_LBL[6] = {"WHEEL", "FIXED", "MAP", "RANDOM", "P1 ALL", "EACH"};
+static const char *PRZKIND_LBL[2] = {"SAME", "DIFF"};
+static const char *PRZCYCLE_LBL[2] = {"MATCH", "ROUND"};
 static unsigned sqzStage;
 static unsigned applyWait, lastC02, stableN, roundLive;
 static unsigned arenaRound;
@@ -160,10 +164,13 @@ void bb_menu_loadout_settings_restore(unsigned v) {
 /* Unified host-settings pack for netplay launch sync (JS transports it as a
    decimal string). Layout (48 bits): com 0-3, time 4-6, bat 7-9, cnt 10-12,
    gb 13, spd 14-16, rng 17-20, kick 21, punch 22, blk 23-24, itm 25-26,
-   sud 27, drops 28-47, prizeMode 48-49, prizeFixed 50-52. The slot map
-   (PG5) is local-only and not packed. */
+   sud 27, drops 28-47, prizeMode 48-50, prizeAux 51-62 (mode-specific
+   overlay: FIXED/P1 ALL fixed@51-53, RANDOM kind@51+cycle@52, EACH
+   pickEach[4] 3 bits each @51/54/57/60). Fits u64; transport is BigInt
+   decimal string. The slot map (PG5) is local-only and not packed. */
 unsigned long long bb_menu_settings_pack(void) {
   unsigned long long v = 0;
+  unsigned i;
   v |= (unsigned long long)(comV & 15u);
   v |= (unsigned long long)(timeV & 7u) << 4;
   v |= (unsigned long long)(batV & 7u) << 7;
@@ -177,22 +184,41 @@ unsigned long long bb_menu_settings_pack(void) {
   v |= (unsigned long long)(itmV & 3u) << 25;
   v |= (unsigned long long)(sudV & 1u) << 27;
   v |= (unsigned long long)bb_menu_drop_settings() << 28;
-  v |= (unsigned long long)(prizeMode & 3u) << 48;
-  v |= (unsigned long long)(prizeFixed & 7u) << 50;
+  v |= (unsigned long long)(prizeMode & 7u) << 48;
+  if (prizeMode == 1u || prizeMode == 4u) {
+    v |= (unsigned long long)(prizeFixed & 7u) << 51;
+  } else if (prizeMode == 3u) {
+    v |= (unsigned long long)(randKind & 1u) << 51;
+    v |= (unsigned long long)(randCycle & 1u) << 52;
+  } else if (prizeMode == 5u) {
+    for (i = 0u; i < 4u; i++) v |= (unsigned long long)(pickEach[i] & 7u) << (51u + 3u * i);
+  }
   return v;
 }
 void bb_menu_settings_apply(unsigned long long v) {
   unsigned drops = (unsigned)(v >> 28);
+  unsigned i;
   unsigned lo = (unsigned)((v >> 10) & 7u) | ((unsigned)((v >> 14) & 7u) << 4) |
               ((unsigned)((v >> 17) & 15u) << 8) | ((unsigned)((v >> 21) & 1u) << 16) |
               ((unsigned)((v >> 22) & 1u) << 17);
-  if (v >> 53) return;
-  if (((v >> 48) & 3u) > 2u || ((v >> 50) & 7u) > 5u) return;
+  if (v >> 63) return;
+  if (((v >> 48) & 7u) > 5u) return;
+  if (((v >> 48) & 7u) == 1u || ((v >> 48) & 7u) == 4u) { if (((v >> 51) & 7u) > 5u) return; }
+  if (((v >> 48) & 7u) == 5u && (((v >> 51) & 7u) > 5u || ((v >> 54) & 7u) > 5u || ((v >> 57) & 7u) > 5u || ((v >> 60) & 7u) > 5u)) return;
   if (!bb_menu_loadout_settings_valid(lo) || !bb_menu_drop_settings_valid(drops)) return;
   if ((v & 15u) > 8u || ((v >> 4) & 7u) > 4u || ((v >> 7) & 7u) > 4u) return;
   comV = v & 15u; timeV = (v >> 4) & 7u; batV = (v >> 7) & 7u;
   gbV = (v >> 13) & 1u; blkV = (v >> 23) & 3u; itmV = (v >> 25) & 3u; sudV = (v >> 27) & 1u;
-  prizeMode = (unsigned)((v >> 48) & 3u); prizeFixed = (unsigned)((v >> 50) & 7u);
+  prizeMode = (unsigned)((v >> 48) & 7u);
+  prizeFixed = 0u; randKind = 0u; randCycle = 0u;
+  for (i = 0u; i < 4u; i++) pickEach[i] = i;
+  if (prizeMode == 1u || prizeMode == 4u) {
+    prizeFixed = (unsigned)((v >> 51) & 7u);
+  } else if (prizeMode == 3u) {
+    randKind = (unsigned)((v >> 51) & 1u); randCycle = (unsigned)((v >> 52) & 1u);
+  } else if (prizeMode == 5u) {
+    for (i = 0u; i < 4u; i++) pickEach[i] = (unsigned)((v >> (51u + 3u * i)) & 7u);
+  }
   bb_menu_loadout_settings_restore(lo);
   bb_menu_drop_settings_restore(drops);
 }
@@ -599,18 +625,21 @@ static void m_redraw(void) {
     return;
   }
   if (page == 5u) {
-    static const char *const names5[] = {"MODE", "AWARD", "SLOT T", "SLOT TR", "SLOT BR", "SLOT B", "SLOT BL", "SLOT TL"};
+    static const char *const names5[] = {"MODE", "AWARD", "KIND", "CYCLE", "P1", "P2", "P3", "P4", "SLOT T", "SLOT TR", "SLOT BR", "SLOT B", "SLOT BL", "SLOT TL"};
     unsigned row = prow[5], first = row < 3u ? 0u : row - 2u, x, y, i;
     for (y = 0; y < 45u; ++y)
       for (x = 8u; x < 152u; ++x)
         m_px[y * M_PW + x] = 0x94a5u;
-    for (i = first; i < first + 3u; ++i) {
+    for (i = first; i < first + 3u && i < 14u; ++i) {
       unsigned color = i == row ? M_ACC : M_LIT;
       int line = 2 + 11 * (int)(i-first);
       const char *val;
       if (i == 0u) val = PRZMODE_LBL[prizeMode];
       else if (i == 1u) val = PRZ_LBL[prizeFixed];
-      else val = PRZ_LBL[slotMap[i - 2u]];
+      else if (i == 2u) val = PRZKIND_LBL[randKind];
+      else if (i == 3u) val = PRZCYCLE_LBL[randCycle];
+      else if (i < 8u) val = PRZ_LBL[pickEach[i - 4u]];
+      else val = PRZ_LBL[slotMap[i - 8u]];
       m_text(16, line, names5[i], color);
       m_text(80, line, val, color);
     }
@@ -681,6 +710,7 @@ static void m_redraw(void) {
 
 static void arm_takeover(void) {
   unsigned w;
+  if (gbomSuppressed) { ram_set(W_GBOM, gbV & 1u); ram_set(W_GBOM_SH, gbV & 1u); gbomSuppressed = 0u; }
   takeover = 1; stable = 0; mylock = 0; tk_frames = 0; sel = 0;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u; prow[5] = 0u;
   bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
@@ -701,6 +731,7 @@ static void disarm_takeover(void) {
   restore_rows();
   m_hide();
   takeover = 0; stable = 0; page = 0u;
+  assignActive = 0u; prizeDone = 0u;
 }
 
 void bb_menu_init(void) {
@@ -708,7 +739,9 @@ void bb_menu_init(void) {
   sel = 0; glyphs_done = 0; text_hi = 0x1000u;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u; prow[5] = 0u;
   prizeMode = 0u; prizeFixed = 0u; prizeLatch = 0xFFu; prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u;
-  prizeSeat = 0u; prizeIdxA = 0u; prizeActive = 0u;
+  prizeAssign[0] = prizeAssign[1] = prizeAssign[2] = prizeAssign[3] = 0xFFu; assignActive = 0u; gbomSuppressed = 0u;
+  randKind = 0u; randCycle = 0u; pickEach[0] = 0u; pickEach[1] = 1u; pickEach[2] = 2u; pickEach[3] = 3u;
+  prevPadPs[0] = prevPadPs[1] = prevPadPs[2] = prevPadPs[3] = prevPadPs[4] = 0u;
   slotMap[0] = 0u; slotMap[1] = 1u; slotMap[2] = 2u; slotMap[3] = 3u; slotMap[4] = 4u; slotMap[5] = 5u;
   bb_menu_drop_settings_restore(BB_DROP_DEFAULT);
   comV = 4u; timeV = 1u; batV = 2u; cntV = 1u; spdV = 1u; rngV = 1u; kickV = 0u; punchV = 0u; blkV = 0u; itmV = 1u; sudV = 0u; sqzStage = 0u; timerSeen = 0u; sudWait = 0u; gbV = 1u;
@@ -777,13 +810,14 @@ unsigned bb_menu_gtile(unsigned gi) {
   return bg_tile[gi] < 0 ? 0xFFFFu : (unsigned)bg_tile[gi];
 }
 unsigned bb_menu_dbg_mask(void) { return 0; }
-unsigned bb_menu_dbg9(void) { return blkV | (itmV << 4u) | (sudV << 8u) | (roundLive ? 1u << 12u : 0u) | (applyWait ? 1u << 13u : 0u) | ((sqzStage & 7u) << 14u) | (prizeMode << 17u) | ((prizeFixed & 7u) << 19u) | ((prizeLatch & 7u) << 22u); }
+unsigned bb_menu_dbg9(void) { return blkV | (itmV << 4u) | (sudV << 8u) | (roundLive ? 1u << 12u : 0u) | (applyWait ? 1u << 13u : 0u) | ((sqzStage & 7u) << 14u) | (prizeMode << 17u) | ((prizeFixed & 7u) << 20u) | ((prizeLatch & 7u) << 23u) | (randKind << 26u) | (randCycle << 27u); }
 
 void bb_menu_tick(unsigned held0) {
   unsigned edge, myrow;
   held0 &= 0xFFFu;
   edge = (held0 & ~prev_held) & 0xFFFu;
   prev_held = held0;
+  eachReady = (prizeMode == 5u);
   if (!takeover) {
     if (options_seen()) { if (++stable >= DETECT_N) arm_takeover(); }
     else stable = 0;
@@ -827,7 +861,7 @@ void bb_menu_tick(unsigned held0) {
   if (edge & (PAD_UP | PAD_DOWN)) {
     int d = (edge & PAD_DOWN) ? 1 : -1;
     if (page > 0u) {
-      unsigned nr = page == 5u ? 8u : page == 4u ? 1u + DROP_COUNT : page == 2u ? 6u : 3u;
+      unsigned nr = page == 5u ? 14u : page == 4u ? 1u + DROP_COUNT : page == 2u ? 6u : 3u;
       prow[page] = (unsigned)(((int)prow[page] + d + (int)nr) % (int)nr);
       return;
     }
@@ -858,9 +892,12 @@ void bb_menu_tick(unsigned held0) {
         else if (prow[3] == 1u) { itmV = wrap_add(itmV, 0u, 2u, d); }
         else { sudV = sudV ? 0u : 1u; }
       } else if (page == 5u) {
-        if (prow[5] == 0u) { prizeMode = wrap_add(prizeMode, 0u, 2u, d); }
+        if (prow[5] == 0u) { prizeMode = wrap_add(prizeMode, 0u, 5u, d); }
         else if (prow[5] == 1u) { prizeFixed = wrap_add(prizeFixed, 0u, 5u, d); }
-        else { unsigned i = prow[5] - 2u; slotMap[i] = wrap_add(slotMap[i], 0u, 5u, d); }
+        else if (prow[5] == 2u) { randKind = wrap_add(randKind, 0u, 1u, d); }
+        else if (prow[5] == 3u) { randCycle = wrap_add(randCycle, 0u, 1u, d); }
+        else if (prow[5] < 8u) { /* P1..P4 picks: own-pad edges in bb_menu_game_pad */ }
+        else { unsigned i = prow[5] - 8u; slotMap[i] = wrap_add(slotMap[i], 0u, 5u, d); }
       } else {
         if (prow[4] == 0u) dropRate = wrap_add(dropRate, 0u, 3u, d);
         else { unsigned i = prow[4]-1u; dropWeight[i] = wrap_add(dropWeight[i], 0u, 2u, d); }
@@ -878,7 +915,16 @@ void bb_menu_tick(unsigned held0) {
 }
 
 unsigned bb_menu_game_pad(int seat, unsigned raw) {
+  unsigned edge;
   raw &= 0xFFFu;
+  if (seat >= 0 && seat <= 4) {
+    edge = raw & ~prevPadPs[seat];
+    prevPadPs[seat] = raw;
+    if (takeover && page == 5u && prizeMode == 5u && eachReady && seat <= 3) {
+      if (edge & PAD_RIGHT) pickEach[seat] = wrap_add(pickEach[seat], 0u, 5u, 1);
+      if (edge & PAD_LEFT) pickEach[seat] = wrap_add(pickEach[seat], 0u, 5u, -1);
+    }
+  }
   if (!takeover) return raw;
   if (seat == 0 && page > 0u) return 0;
   if (seat == 0 && ((ram_get(W_CUR) & 7u) >= 4u || mylock > 0)) return 0;
@@ -1030,9 +1076,9 @@ static void loadout_apply(void) {
   for (seat = 0u; seat < 4u; seat++) {
     b = 0x80e0u + seat * 0x100u;
     if (ram_get(b + 0x11u) < cntV) ram_set(b + 0x11u, cntV);
-    /* FIXED+GB_OFF SLOW: prize_apply already subtracted 1 at the gate;
+    /* Direct-apply SLOW: prize_apply already subtracted 1 at the gate;
        don't let the periodic top-up raise the slowed seat back. */
-    if (!(prizeActive && prizeIdxA == 5u && prizeSeat == seat)) {
+    if (!(assignActive && prizeAssign[seat] == 5u && prizeMode != 0u && prizeMode != 2u)) {
       if (ram_get(b + 0x00u) < spdV) ram_set(b + 0x00u, spdV);
       if (ram_get(b + 0x10u) < spdV) ram_set(b + 0x10u, spdV);
     }
@@ -1043,33 +1089,72 @@ static void loadout_apply(void) {
     if (punchV && !ram_get(b + 0x1eu)) ram_set(b + 0x1eu, 1u);
   }
 }
-/* Direct struct apply for FIXED+GB_OFF: stock resets the prize byte at
-   setup without applying when G-BOMBER is OFF (gb23), so the latched
-   fixed prize is written to the winner's seat struct once per round at
-   the round gate (same pattern as loadout_apply). Raise-only for
-   bomb/speed so user loadout settings win; heart flag set outright.
-   SLOW (idx5) mirrors the stock DEC path: speed +00/+10 minus 1 (min 0;
-   level 0 is 0.5px/f in the derived-speed table). */
-static void prize_apply(void) {
-  unsigned b;
-  if (!prizeActive || prizeSeat > 3u) return;
-  b = 0x80e0u + prizeSeat * 0x100u;
-  if (prizeIdxA == 0u) {
+/* Direct per-seat prize assignment for non-wheel modes (FIXED winner,
+   RANDOM, P1 ALL, EACH). Stock resets the prize byte at setup without
+   applying when G-BOMBER is OFF (gb23) and the wheel is suppressed for
+   these modes, so the assignment is latched host-side at scoreboard+300
+   and written to seat structs once per round at the round gate (same
+   pattern as loadout_apply). Raise-only for bomb/speed so user loadout
+   settings win; heart flag set outright; SLOW mirrors the stock DEC
+   path (speed +00/+10 minus 1, min 0; level 0 is 0.5px/f).
+   RANDOM rolls are a pure function of settings + arenaRound (a guest-
+   synchronized round counter), so peers and rollback resims agree. */
+static void roll_assign(void) {
+  unsigned rnd = (randCycle == 1u) ? arenaRound : 0u;
+  unsigned seed = 0x9E3779B9u ^ (rnd * 0x85EBCA6Bu) ^ ((prizeFixed & 7u) << 9) ^ ((randKind & 1u) << 5) ^ ((randCycle & 1u) << 3) ^ (prizeMode << 13);
+  unsigned s, i, j, idx;
+  if (randKind == 0u) {
+    idx = drop_random(&seed) % 6u;
+    for (s = 0u; s < 4u; s++) prizeAssign[s] = idx;
+  } else {
+    unsigned bag[6];
+    for (i = 0u; i < 6u; i++) bag[i] = i;
+    for (i = 0u; i < 4u; i++) {
+      j = i + drop_random(&seed) % (6u - i);
+      idx = bag[i]; bag[i] = bag[j]; bag[j] = idx;
+      prizeAssign[i] = bag[i];
+    }
+  }
+}
+static void compute_assign(void) {
+  unsigned s;
+  for (s = 0u; s < 4u; s++) prizeAssign[s] = 0xFFu;
+  if (prizeMode == 1u) {
+    unsigned w = ram_get(W_WIN);
+    if (w <= 3u) prizeAssign[w] = prizeFixed;
+  } else if (prizeMode == 4u) {
+    for (s = 0u; s < 4u; s++) prizeAssign[s] = prizeFixed;
+  } else if (prizeMode == 5u) {
+    for (s = 0u; s < 4u; s++) prizeAssign[s] = pickEach[s];
+  } else if (prizeMode == 3u) {
+    roll_assign();
+  }
+  assignActive = 1u;
+}
+static void apply_prize_idx(unsigned seat, unsigned idx) {
+  unsigned b = 0x80e0u + seat * 0x100u;
+  if (idx == 0u) {
     if (ram_get(b + 0x01u) < 2u) ram_set(b + 0x01u, 2u);
     if (ram_get(b + 0x11u) < 2u) ram_set(b + 0x11u, 2u);
-  } else if (prizeIdxA == 1u) {
+  } else if (idx == 1u) {
     if (ram_get(b + 0x00u) < 2u) ram_set(b + 0x00u, 2u);
     if (ram_get(b + 0x10u) < 2u) ram_set(b + 0x10u, 2u);
-  } else if (prizeIdxA == 2u) {
+  } else if (idx == 2u) {
     if (!ram_get(b + 0x1eu)) ram_set(b + 0x1eu, 1u);
-  } else if (prizeIdxA == 3u) {
+  } else if (idx == 3u) {
     if (!ram_get(b + 0x1fu)) ram_set(b + 0x1fu, 1u);
-  } else if (prizeIdxA == 4u) {
+  } else if (idx == 4u) {
     ram_set(b + 0x0fu, 1u);
-  } else if (prizeIdxA == 5u) {
+  } else if (idx == 5u) {
     if (ram_get(b + 0x00u)) ram_set(b + 0x00u, ram_get(b + 0x00u) - 1u);
     if (ram_get(b + 0x10u)) ram_set(b + 0x10u, ram_get(b + 0x10u) - 1u);
   }
+}
+static void prize_apply(void) {
+  unsigned s;
+  if (prizeMode == 0u || prizeMode == 2u || !assignActive) return;
+  if (prizeMode == 3u && randCycle == 1u) compute_assign();
+  for (s = 0u; s < 4u; s++) if (prizeAssign[s] <= 5u) apply_prize_idx(s, prizeAssign[s]);
 }
 static void round_service(void) {
   unsigned live, base, i;
@@ -1129,33 +1214,40 @@ static void round_service(void) {
    0x1CAF and prize index byte 0x1CB1 at wheel stop (both 0xFF before);
    the prize is applied at next-match setup. While the scoreboard flag
    0x1CAD is set, latch the natural index at the stop-write and rewrite
-   the mapped index every frame. FIXED also grants with GB OFF (no wheel):
-   once the scoreboard has settled (sbFrames>300), write winner + fixed
-   index directly. GBOM is read from WRAM, not the cached gbV: the stock
-   PG0 GBOMB row toggles the byte itself (our handler passes it through),
-   so gbV can be stale. */
+   the mapped index every frame. Direct modes (FIXED/RANDOM/P1 ALL/
+   EACH) suppress the wheel instead: hold the GB byte and its setup
+   shadow (0x5C5C) at 0 throughout play - stock reads the byte for the
+   wheel trigger at round end and copies it to the shadow at setup,
+   and either read must see 0 - latch the per-seat assignment host-side
+   at scoreboard+300, and restore byte+shadow when the menu arms (or
+   when a wheel mode is selected). GBOM is read from WRAM, not the
+   cached gbV: the stock PG0 GBOMB row toggles the byte itself (our
+   handler passes it through), so gbV can be stale. */
 static void prize_tick(void) {
   unsigned sb, pb;
-  if (prizeMode == 0u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; prizeActive = 0u; return; }
+  if (prizeMode == 0u || prizeMode == 2u) {
+    if (gbomSuppressed) { ram_set(W_GBOM, gbV & 1u); ram_set(W_GBOM_SH, gbV & 1u); gbomSuppressed = 0u; }
+    if (prizeMode == 0u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; assignActive = 0u; return; }
+    sb = ram_get(W_SB);
+    if (sb != 1u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; return; }
+    prizeSbFrames++;
+    pb = ram_get(W_PRZ);
+    if (pb == 0xFFu) { prizeArmed = 1u; return; }
+    if (!prizeArmed) return;
+    if (!prizeDone) { prizeLatch = pb; prizeDone = 1u; }
+    ram_set(W_PRZ, slotMap[prizeLatch > 5u ? 0u : prizeLatch]);
+    return;
+  }
+  ram_set(W_GBOM, 0u); ram_set(W_GBOM_SH, 0u); gbomSuppressed = 1u;
+  if (!assignActive && prizeMode != 1u) compute_assign();
   sb = ram_get(W_SB);
   if (sb != 1u) { prizeArmed = 0u; prizeDone = 0u; prizeSbFrames = 0u; return; }
   prizeSbFrames++;
-  if (prizeMode == 1u && (ram_get(W_GBOM) & 1u) == 0u && !prizeDone && prizeSbFrames > 300u) {
-    unsigned w = ram_get(W_WIN);
-    if (w <= 3u) {
-      ram_set(W_PCR, w); ram_set(W_PCR + 1u, 0u);
-      ram_set(W_PRZ, prizeFixed); ram_set(W_PRZ + 1u, 0u);
-      prizeLatch = prizeFixed; prizeDone = 1u;
-      prizeSeat = w; prizeIdxA = prizeFixed; prizeActive = 1u;
-    }
-    return;
+  if (!prizeDone && prizeSbFrames > 300u) {
+    compute_assign();
+    prizeLatch = prizeFixed;
+    prizeDone = 1u;
   }
-  pb = ram_get(W_PRZ);
-  if (pb == 0xFFu) { prizeArmed = 1u; return; }
-  if (!prizeArmed) return;
-  if (!prizeDone) { prizeLatch = pb; prizeDone = 1u; }
-  ram_set(W_PRZ, prizeMode == 1u ? prizeFixed : slotMap[prizeLatch > 5u ? 0u : prizeLatch]);
-  if (ram_get(W_GBOM) & 1u) prizeActive = 0u; /* wheel path: stock byte apply takes over */
 }
 
 void bb_menu_postsim(void) {
