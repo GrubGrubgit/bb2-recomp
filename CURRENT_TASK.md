@@ -1203,3 +1203,11 @@ src mirror): census panel + live scan, warp pairs + one-way zones any arena,
 gimmick-cell placer (wall+tile+BG2, collision-pack merged, round reapply),
 bbGimmicks.v2 persistence with v1 migration. UI verified in preview (add/
 clear/persist round-trip); in-page ROM-booted play acceptance still pending.
+
+## EDIT-2 v3 CORRECTIONS CLOSED 2026-12-18 (probes gimice*/gimkick*/gimlava*/gimgrow*)
+User corrections: (1) Arena3 slippery floor affects bombs at least; (2) Arena4 bands become lava (kills/detonates/destroys powerups), bombs set it off; (3) Arena8 soft blocks grow back.
+- Arena3 ice: kicked bombs slide far + detonate on fuse at far cell (gimkick2-5). Players NO momentum slide (gimice/gimslide/gimice2/3: 0px coast speed1 on 08/0a/0c, edge-release 0 at speed3, instant reversal).
+- Arena4 lava: bomb ON band cell ignites WHOLE enclosure ~25f (wall0001 fire phase incl opposite band), occupants die in window, bombs on bands detonate; permanent scorch pal-bit3 (top 0c->04 bottom cc->c4 staging+BG2). NO timed activation (5400f timeline + full-round stands). Shell replication: wall0001 write detonates bomb on cell <5f (gimlava9B); WALKING INTO wall0001 cell KILLS (gimlava11A), full combo 6c/05+BG2 056c also kills (gimlava12), intra-zone walk kills (gimlava13); teleport-stand inside survives (gimlava9A/10). Powerup-destroy on bands user-reported (flame-consistent, not directly probed).
+- Arena8 regrowth NOT REPRODUCED in battle: corridor (2,4)->item1600 persists 7200f (gimgrow8); interior (5,7)->item1602 persists 5400f (gimgrow9); interior collected via wiggle (80e2 1->2) stays floor 5400f (gimgrow10); floor-clear (2,8) stays floor 3600f+ (gimgrow14; gimgrow13 aborted by COM kill). Corridor item entry from north collision-blocked (phys frozen 60f, gimgrow12); stand-on/wiggle do not collect (gimgrow11/12).
+- Editor v3 (Perchance src/bb_gimmicks.js + index.html; device www has no gimmicks file): census corrections; lava zones (bomb/timer/both trigger -> wall0001 + optional combo art, burn window, saved restore, optional scorch pal-bit3 + P1 eject); regrow cells (placed cell + regrow frames poll blast-clear -> rewrite tile/wall/BG2). Persistence bbGimmicks.v3 (v1/v2 migrate). Preview-verified (add/clear/persist round-trip); in-page ROM-booted acceptance pending user ROM + Save.
+- Docs: arena_format.md census corrected; SPEC EDIT-2 DONE.

@@ -190,7 +190,7 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
   no bounce. Shipped editor: src/bb_gimmicks.js (P1 only; other seats'
   physics fields unmapped).
 
-## Per-arena gimmick census (EDIT-2 v2, 2026-12-18; probes gimcensus.mjs/gimslide.mjs)
+## Per-arena gimmick census (EDIT-2 v2 2026-12-18 + corrections v3; probes gimcensus.mjs/gimslide.mjs/gimice*.mjs/gimkick*.mjs/gimlava*.mjs/gimgrow*.mjs)
 Wall-table exotic codes per stage (BASE_TABLES s0-7): s0 none; s1 0007/0008/0049;
 s2 none; s3 000e; s4 0014; s5 0050; s6 000f; s7 0012-001e. Teleport-on probes
 (physics-write onto cell, 45-60f idle) classify solid (ejects) vs open (stays);
@@ -201,12 +201,29 @@ per-cell ROM-gated.
 - Arena 2 (s1) forest lattice: tile6c/6e wall0008 SOLID at (4,4)(4,8)(4,12)
   (8,4)(8,8)(8,12)(5,6)(7,7); tile2e wall0049 SOLID caps at (3,4)(3,8)(3,12)
   (9,4)(9,8)(9,12); floor variant wall0007.
-- Arena 3 (s2) ice diamond: NO exotic codes, NO slippery floor (gimslide:
-  E15 = +18px then instant stop, coast 0; s0 control identical). Layout only:
-  sparse central soft diamond (20 softs), 80 open cells, dense pillars.
+- Arena 3 (s2) ice diamond: NO exotic codes. SLIPPERY BOMBS (correction
+  2026-12-18, gimkick2-5): kicked bombs slide far across the ice and detonate
+  on fuse at the far cell (bomb BG2 word vanishes at kick contact = sliding
+  bomb renders as object). Players do NOT momentum-slide (gimice/gimslide:
+  release-coast 0px on 08/0a/0c cells at speed 1, edge-release 0 at speed 3,
+  instant reversal; s0 control identical). Layout: sparse central soft
+  diamond (20 softs), 80 open cells, dense pillars.
 - Arena 4 (s3) band enclosure: wall000e rectangle SOLID (rows3/9 cols5-11
   tile40, corners 2c, cols4/12 rows4-8 tile2e). Teleport-stays on band cell;
-  walk-in blocked (prior push probes).
+  walk-in blocked (prior push probes). LAVA (correction, gimlava-gimlava13):
+  a bomb detonated ON a band cell ignites the WHOLE enclosure (~25f fire
+  phase, wall0001 on band cells incl. matching opposite band); occupants in
+  the fire window die; bombs on band cells detonate; powerups on bands are
+  destroyed (user-reported, consistent with flame). After the first ignition
+  every band cell is permanently SCORCHED: staging pal bit3 clears (top
+  rows 0c->04, bottom cc->c4; BG2 word pal likewise). NO timed/periodic
+  activation (5400f timeline + full-round stands: zero changes; bomb-triggered
+  only, user-confirmed). Shell replication proven: wall0001 write detonates a
+  bomb on the cell within 5f; WALKING INTO a wall0001 cell kills (also with
+  full fire combo staging6c/05+BG2 056c; also intra-zone walking); standing
+  (teleport) inside does not kill. Editor v3 lava zones write wall0001
+  (+optional combo art) on bomb/timer trigger, restore saved words after
+  burn, optionally scorch pal bit3 / eject P1.
 - Arena 5 (s4) pit cells: tile20 wall0014 at (1,8)(3,12)(5,10)(7,10)(9,12).
   (1,8) walk-blocked from west + teleport-ejects; enclosed (3,12) teleport-stays.
 - Arena 6 (s5): warp pairs wall0050 (see above).
@@ -217,7 +234,23 @@ per-cell ROM-gated.
   center tile64 wall0012@(5,8) + tile6a wall0013@(7,8) SOLID (teleport-ejects);
   south warp pair row10 col1 tile2a <-> col12 tile02 (0-based staging;
   older notes wrote (11,2)/(11,13) in +1 coords), ROM-cell triggered.
-Editor (shipped src/bb_gimmicks.js v2): per-arena census panel + live scan;
+  SOFT REGROWTH NOT REPRODUCED in battle (correction probe round
+  gimgrow8-12 + gimgrow14): corridor soft (2,4) blasted to item 1600 persisted
+  a full 7200f round; interior soft (5,7) blasted to item 1602 persisted
+  5400f and, after collection (wiggle entry; 80e2 1->2), stayed floor
+  (tc/18 w0000 bg2 180c) 5400f; COM-blasted floor-clear (2,8) (t8/18 w0000
+  bg2 1808) also stayed floor 3600f+ (gimgrow14; gimgrow13 aborted by COM
+  kill). Corridor item entry from north is collision-blocked (phys frozen at
+  (1,4) center 60f) and stand-on/wiggle do not collect it. If regrowth exists
+  it is outside these windows/classes (story mode? longer timer?). Editor v3
+  ships custom regrow cells (placed cell rewritten after delay) regardless.
+Editor (shipped src/bb_gimmicks.js v3): per-arena census panel + live scan;
 custom bidirectional warp pairs + one-way trigger zones (any arena);
 gimmick-cell placer (wall code + staging tile + BG2 write, round-persistent
-via collision pack merge + round-change tile reapply). P1 only.
+via collision pack merge + round-change tile reapply) with optional regrow
+frames (cell rewritten tile+wall+BG2 after blast-clear delay); lava zones
+(rectangles igniting on bomb detonation on/adjacent and/or timer: wall0001
+writes kill walk-in/detonate bombs, optional flame art 6c/05+BG2 056c,
+saved-word restore, optional pal-bit3 scorch and P1 eject). Custom
+mechanisms need the gimmicks-enabled toggle; placed cells always apply.
+P1 only. Persistence bbGimmicks.v3 (v1/v2 migrate).
