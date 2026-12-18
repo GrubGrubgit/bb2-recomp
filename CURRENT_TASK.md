@@ -1188,3 +1188,18 @@ Verified: gb32a fixedheart PASS (wheelSeen=false, gbom=0 live, sig3 heart-only);
 Perchance src/ gained device editors bb_gfx.js (EDIT-3), bb_powerups.js + bb_soak.js (EDIT-4), collision_packs.js (EDIT-1; fixes arena editor which required BBCollision) byte-exact from www, plus Graphics/Collision/Powerups devSecs in index.html. Persistence added in shipped copies only (device www copies now STALE for collision_packs.js/bb_powerups.js - do not re-sync blindly): bbCollisionPack.v1 + bbArenaLayout.v1 in collision_packs.js, bbPupCustoms.v1 in bb_powerups.js; demo pack JSON moved from textarea (Perchance {} parsing) into collision_packs.js DEMO_PACK. Verified in-page: objects live, UI wired, localStorage restore round-trips after reload.
 EDIT-2: stock warps ROM-cell-hardcoded (edit2probe A/B/C); P1 physics WRAM 0x8010/0x8018 writable -> shell custom warps proven (edit2warp VERDICT=true) and shipped as src/bb_gimmicks.js + devSec (pairs persisted bbGimmicks.v1, JSON export/import, stock cells reserved). Probes: wasm/edit2probe.mjs edit2pos.mjs edit2pos2.mjs edit2pos3.mjs edit2pos4.mjs edit2warp.mjs; findings in wasm/arena_format.md 'Shell-editable physics position'.
 Still open: in-page end-to-end acceptance needs ROM booted in preview (drive each editor UI -> play); EDIT-1 custom-layout netplay transport; other seats' physics fields for non-P1 warps.
+
+## EDIT-2 v2 per-arena gimmicks (2026-12-18, device commit follows)
+User correction: warp-only editor insufficient - every arena except Arena 1 has
+its own gimmick. Census probe-proven (gimcensus teleport-on + walk-in on s1/s3/
+s4/s6/s7; gimslide coast test s2 vs s0): s0 none; s1 forest lattice 6c/6e wall0008
++ 2e wall0049 solids; s2 ice-diamond LAYOUT only (no exotic codes, no slip -
+instant stop); s3 band enclosure wall000e solid rectangle; s4 pit cells tile20
+wall0014 ((1,8) walk-blocked); s5 warp pairs 0050; s6 center: 4a@(6,8) solid vs
+2c@(6,3)(6,13) open (same 000f code - per-cell ROM collision); s7 ring 0017-001e
+solid + center 64/6a solid + south warp row10 col1(2a)<->col12(02) (0-based;
+reserve both +1 spellings too). Shipped editor bb_gimmicks.js v2 (Perchance
+src mirror): census panel + live scan, warp pairs + one-way zones any arena,
+gimmick-cell placer (wall+tile+BG2, collision-pack merged, round reapply),
+bbGimmicks.v2 persistence with v1 migration. UI verified in preview (add/
+clear/persist round-trip); in-page ROM-booted play acceptance still pending.

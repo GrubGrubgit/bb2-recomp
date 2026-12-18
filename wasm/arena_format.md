@@ -189,3 +189,35 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
   write partner center, 45f immunity -> exact landing, walk-off coherent,
   no bounce. Shipped editor: src/bb_gimmicks.js (P1 only; other seats'
   physics fields unmapped).
+
+## Per-arena gimmick census (EDIT-2 v2, 2026-12-18; probes gimcensus.mjs/gimslide.mjs)
+Wall-table exotic codes per stage (BASE_TABLES s0-7): s0 none; s1 0007/0008/0049;
+s2 none; s3 000e; s4 0014; s5 0050; s6 000f; s7 0012-001e. Teleport-on probes
+(physics-write onto cell, 45-60f idle) classify solid (ejects) vs open (stays);
+walk-in probes block vs enter. Wall CODE alone does not dictate behavior
+(s6 000f: solid at (6,8) tile4a, open at (6,3)/(6,13) tile2c) - collision is
+per-cell ROM-gated.
+- Arena 1 (s0): no gimmick.
+- Arena 2 (s1) forest lattice: tile6c/6e wall0008 SOLID at (4,4)(4,8)(4,12)
+  (8,4)(8,8)(8,12)(5,6)(7,7); tile2e wall0049 SOLID caps at (3,4)(3,8)(3,12)
+  (9,4)(9,8)(9,12); floor variant wall0007.
+- Arena 3 (s2) ice diamond: NO exotic codes, NO slippery floor (gimslide:
+  E15 = +18px then instant stop, coast 0; s0 control identical). Layout only:
+  sparse central soft diamond (20 softs), 80 open cells, dense pillars.
+- Arena 4 (s3) band enclosure: wall000e rectangle SOLID (rows3/9 cols5-11
+  tile40, corners 2c, cols4/12 rows4-8 tile2e). Teleport-stays on band cell;
+  walk-in blocked (prior push probes).
+- Arena 5 (s4) pit cells: tile20 wall0014 at (1,8)(3,12)(5,10)(7,10)(9,12).
+  (1,8) walk-blocked from west + teleport-ejects; enclosed (3,12) teleport-stays.
+- Arena 6 (s5): warp pairs wall0050 (see above).
+- Arena 7 (s6) center block: wall000f - tile4a@(6,8) SOLID (walk-blocked from
+  south, teleport-ejects to (7,8)); tile2c@(6,3)(6,13) OPEN (walked through).
+  Sole soft (5,8) decorative-enclosed.
+- Arena 8 (s7) ring: tiles46/4a/4c/48/2e/60 wall0017-001e SOLID enclosure;
+  center tile64 wall0012@(5,8) + tile6a wall0013@(7,8) SOLID (teleport-ejects);
+  south warp pair row10 col1 tile2a <-> col12 tile02 (0-based staging;
+  older notes wrote (11,2)/(11,13) in +1 coords), ROM-cell triggered.
+Editor (shipped src/bb_gimmicks.js v2): per-arena census panel + live scan;
+custom bidirectional warp pairs + one-way trigger zones (any arena);
+gimmick-cell placer (wall code + staging tile + BG2 write, round-persistent
+via collision pack merge + round-change tile reapply). P1 only.
