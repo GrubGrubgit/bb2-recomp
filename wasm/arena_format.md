@@ -246,13 +246,21 @@ per-cell ROM-gated.
   left column drifts south then exits west (quirks). Earlier regrowth
   negatives on THIS stage (gimgrow8-12/gimgrow14) stand for s7 only -
   regrowth is Arena 10.
-- Arena 9 (s8) brick maze: dense blue-brick soft maze; the only exotic
-  wall codes are the corner pockets: (1,2) t6e/w003d OPEN and (11,2)
-  t62/w003e OPEN (standable; walks (1,1)->(1,3) traverse), (1,14)
-  t6c/w003f and (11,14) t68/w003c ROM-solid (teleport ejects west to
-  (1,13)/(11,13), walk-in from west blocked) - gimwarp8. No warp and no
-  conveyor found; classifier open-mover cells are ROM-solid eject/wrap
-  artifacts. Gimmick beyond layout unproven (gimstage89 census).
+- Arena 9 (s8) brick maze: dense blue-brick maze; ROM collision differs
+  from drawn art in places (gimwarp8/gimwarp8b/gimwarp8c). Exotic corner
+  pockets: (1,2) t6e/w003d and (11,2) t62/w003e OPEN (walks traverse);
+  (1,14) t6c/w003f and (11,14) t68/w003c ROM-solid (teleport ejects west,
+  walk-in blocked). Several drawn-OPEN pockets are ROM-solid: (1,4) t0a,
+  (1,8) t0a, (2,2)/(3,2) t08, (3,11)/(5,11) t0c, (11,4) t08 - walk-ins
+  blocked ((1,4) from west, (2,2) from north, (11,4) from west proven);
+  teleporting in triggers the ROM southward eject slide at ~1px/f to a
+  ROM-open cell: (1,8)->(7,8) settles f89, (3,8)->(7,8); (1,4) still
+  sliding at f320 (end (8,4), decelerating); row-11 cells (11,4)/(11,8)
+  eject north-wrap to row 2 of the same column. Conversely drawn-SOFT
+  cells (1,7) t02 and (7,8) t02 are ROM-open pockets (teleport-stays);
+  (1,3) t0a is genuinely open. Drifts SETTLE at open cells (unlike the
+  looping s7 conveyor) => no conveyor; no warp pair found. Gimmick =
+  maze with hidden ROM-vs-art collision mismatches as far as proven.
 - Arena 10 (s9) mushroom forest REGROWTH: mushroom softs tile02 pal1c
   wall00c2, rock pillars tile04 pal18, green floor; no exotic codes.
   Blasted mushroom becomes an item (t2/16 w0044, BG2 settling to 1602).
