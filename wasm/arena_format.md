@@ -190,9 +190,11 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
   no bounce. Shipped editor: src/bb_gimmicks.js (P1 only; other seats'
   physics fields unmapped).
 
-## Per-arena gimmick census (EDIT-2 v2 2026-12-18 + corrections v3; probes gimcensus.mjs/gimslide.mjs/gimice*.mjs/gimkick*.mjs/gimlava*.mjs/gimgrow*.mjs)
-Wall-table exotic codes per stage (BASE_TABLES s0-7): s0 none; s1 0007/0008/0049;
-s2 none; s3 000e; s4 0014; s5 0050; s6 000f; s7 0012-001e. Teleport-on probes
+## Per-arena gimmick census (EDIT-2 v2 2026-12-18 + corrections v3 + v4 10-arena fix; probes gimcensus.mjs/gimslide.mjs/gimice*.mjs/gimkick*.mjs/gimlava*.mjs/gimgrow*.mjs/gimconv*.mjs/gimush*.mjs/gimwarp8*.mjs/gimstage89.mjs/gimmenu9.mjs)
+Wall-table exotic codes per stage (BASE_TABLES s0-9): s0 none; s1 0007/0008/0049;
+s2 none; s3 000e; s4 0014; s5 0050; s6 000f; s7 0012-001e; s8 003c/003d/003e/003f
+(corner pockets only, all other s8 cells standard codes); s9 none (mushroom
+regrowth is ROM soft-block behavior, not wall codes). Teleport-on probes
 (physics-write onto cell, 45-60f idle) classify solid (ejects) vs open (stays);
 walk-in probes block vs enter. Wall CODE alone does not dictate behavior
 (s6 000f: solid at (6,8) tile4a, open at (6,3)/(6,13) tile2c) - collision is
@@ -230,27 +232,52 @@ per-cell ROM-gated.
 - Arena 7 (s6) center block: wall000f - tile4a@(6,8) SOLID (walk-blocked from
   south, teleport-ejects to (7,8)); tile2c@(6,3)(6,13) OPEN (walked through).
   Sole soft (5,8) decorative-enclosed.
-- Arena 8 (s7) ring: tiles46/4a/4c/48/2e/60 wall0017-001e SOLID enclosure;
-  center tile64 wall0012@(5,8) + tile6a wall0013@(7,8) SOLID (teleport-ejects);
-  south warp pair row10 col1 tile2a <-> col12 tile02 (0-based staging;
-  older notes wrote (11,2)/(11,13) in +1 coords), ROM-cell triggered.
-  SOFT REGROWTH NOT REPRODUCED in battle (correction probe round
-  gimgrow8-12 + gimgrow14): corridor soft (2,4) blasted to item 1600 persisted
-  a full 7200f round; interior soft (5,7) blasted to item 1602 persisted
-  5400f and, after collection (wiggle entry; 80e2 1->2), stayed floor
-  (tc/18 w0000 bg2 180c) 5400f; COM-blasted floor-clear (2,8) (t8/18 w0000
-  bg2 1808) also stayed floor 3600f+ (gimgrow14; gimgrow13 aborted by COM
-  kill). Corridor item entry from north is collision-blocked (phys frozen at
-  (1,4) center 60f) and stand-on/wiggle do not collect it. If regrowth exists
-  it is outside these windows/classes (story mode? longer timer?). Editor v3
-  ships custom regrow cells (placed cell rewritten after delay) regardless.
-Editor (shipped src/bb_gimmicks.js v3): per-arena census panel + live scan;
+- Arena 8 (s7) ring CONVEYOR: tiles46/4a/4c/48/2e/60 wall0017-001e ring
+  enclosure + center tile64 wall0012@(5,8) + tile6a wall0013@(7,8) SOLID
+  (teleport-ejects); south warp pair row10 col1 tile2a <-> col12 tile02
+  ROM-cell triggered. CONVEYOR BELT (gimconv/gimconv2/gimconv3, user
+  correction): standing on ring cells carries P1 clockwise around the
+  loop (top row east, right column south, bottom row west, left column
+  north) adding ~0.57px/f at speed 1 (hold-east on top row 150->224px/60f
+  vs hold-west 149->108px/60f); interior floor (4,7) is NOT carried.
+  Bombs placed on the belt are carried too (placed (3,8), no BG2 bomb
+  word while riding as object, detonated centered (3,12) on fuse; fire
+  (3,12)(4,12)(5,12)(6,12)(2,12)). Exact-corner teleports stick and the
+  left column drifts south then exits west (quirks). Earlier regrowth
+  negatives on THIS stage (gimgrow8-12/gimgrow14) stand for s7 only -
+  regrowth is Arena 10.
+- Arena 9 (s8) brick maze: dense blue-brick soft maze; the only exotic
+  wall codes are the corner pockets: (1,2) t6e/w003d OPEN and (11,2)
+  t62/w003e OPEN (standable; walks (1,1)->(1,3) traverse), (1,14)
+  t6c/w003f and (11,14) t68/w003c ROM-solid (teleport ejects west to
+  (1,13)/(11,13), walk-in from west blocked) - gimwarp8. No warp and no
+  conveyor found; classifier open-mover cells are ROM-solid eject/wrap
+  artifacts. Gimmick beyond layout unproven (gimstage89 census).
+- Arena 10 (s9) mushroom forest REGROWTH: mushroom softs tile02 pal1c
+  wall00c2, rock pillars tile04 pal18, green floor; no exotic codes.
+  Blasted mushroom becomes an item (t2/16 w0044, BG2 settling to 1602).
+  REGROWTH REQUIRES COLLECTION (gimush5: uncollected item persisted a
+  full 2400f watch unchanged); after wiggle-collection (rng2 = FireUp
+  here) the cell regrows through brief sprout frames (tile c2/c4/c6
+  pal1c with wall00c2 already restored) to the full mushroom
+  (t2/1c w00c2 bg2 1c02) - wall restored ~110-130f after post-collect
+  watch start in gimush5/gimush6 (+120f full in gimush6; one gimush4
+  run sprouted at ~+400f). Bomb recipe: pressCentered stance (3,7)
+  drops the bomb in pocket (3,8) (bg2 0504, wall0043); detonation
+  clears mushroom (3,9) to item on the fuse (~115f detect).
+Editor (shipped src/bb_gimmicks.js v4): 10-arena census panel + live scan;
 custom bidirectional warp pairs + one-way trigger zones (any arena);
 gimmick-cell placer (wall code + staging tile + BG2 write, round-persistent
 via collision pack merge + round-change tile reapply) with optional regrow
-frames (cell rewritten tile+wall+BG2 after blast-clear delay); lava zones
-(rectangles igniting on bomb detonation on/adjacent and/or timer: wall0001
-writes kill walk-in/detonate bombs, optional flame art 6c/05+BG2 056c,
-saved-word restore, optional pal-bit3 scorch and P1 eject). Custom
-mechanisms need the gimmicks-enabled toggle; placed cells always apply.
-P1 only. Persistence bbGimmicks.v3 (v1/v2 migrate).
+frames (cell rewritten tile+wall+BG2 after blast-clear delay; stock Arena 10
+mushroom regrowth is ROM behavior requiring collection, editor regrow cells
+recreate the pattern anywhere); lava zones (rectangles igniting on bomb
+detonation on/adjacent and/or timer: wall0001 writes kill walk-in/detonate
+bombs, optional flame art 6c/05+BG2 056c, saved-word restore, optional
+pal-bit3 scorch and P1 eject); conveyor zones (rectangles carrying P1:
+clockwise-loop edge following like the stock Arena 8 ring, or fixed
+direction, at fractional px/f accumulated into physics writes; native
+bombs on custom belts are not moved - the shell cannot move the bomb
+object; stock Arena 8 bombs ride natively). Custom mechanisms need the
+gimmicks-enabled toggle; placed cells always apply. P1 only. Persistence
+bbGimmicks.v4 (v1-v3 migrate).

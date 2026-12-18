@@ -596,7 +596,8 @@ static void m_redraw(void) {
   unsigned n;
   int s;
   unsigned myrow = ram_get(W_CUR) & 7u;
-  unsigned stage = ram_get(W_STAGE) & 7u;
+  unsigned stage = ram_get(W_STAGE);
+  if (stage > 9u) stage = 9u;
   char vb[8];
   for (n = 0u; n < (unsigned)(M_PW * M_PH); n++) m_px[n] = 0u;
   if (page == 0u) {
@@ -608,7 +609,8 @@ static void m_redraw(void) {
       m_draw_glyph(x + 8, 2, m_glyph((ram_get(W_SEAT0 + (unsigned)s * 2u) & 1u) ? 'C' : 'M'), acc);
     }
     m_text(16, 13, "STAGE", M_LIT);
-    m_draw_glyph(64, 13, m_glyph((char)('1' + (int)stage)), (myrow == 5u) ? M_ACC : M_LIT);
+    if (stage < 9u) m_draw_glyph(64, 13, m_glyph((char)('1' + (int)stage)), (myrow == 5u) ? M_ACC : M_LIT);
+    else { m_draw_glyph(64, 13, m_glyph('1'), (myrow == 5u) ? M_ACC : M_LIT); m_draw_glyph(72, 13, m_glyph('0'), (myrow == 5u) ? M_ACC : M_LIT); }
     m_text(16, 35, "PG0 BATTLE L R", M_LIT);
     return;
   }
@@ -908,7 +910,7 @@ void bb_menu_tick(unsigned held0) {
     if (myrow <= 3u) return;
     if (mylock != 0) return;
     if (myrow == 4u) sel = (unsigned)(((int)sel + d + 4) % 4);
-    else ram_set(W_STAGE, wrap_add(ram_get(W_STAGE), 0u, 7u, d));
+    else ram_set(W_STAGE, wrap_add(ram_get(W_STAGE), 0u, 9u, d));
     mylock = MY_LOCK;
     return;
   }
