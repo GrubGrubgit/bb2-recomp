@@ -169,3 +169,23 @@ Shell edits via live `bb_dbg_*` exports - no wasm rebuild, no ROM patch.
 - s7 walk: 28/2a floor; ring-top row + interior + ring-bottom(4a) walkable; 04/08/0c/2e/46/60 entered somewhere; solid: 0a, (2,3)-04, (6,3)-08, center-col ((8,9)=6a proven, (5,9)=08 signature, (6,9)/(7,9) untested). staging!=collision per-cell (ROM-gated).
 - 0x40=west proven on s0 too (W120 dx=-32); s0 col-1 collision-walled despite staging-floor.
 - Regs: rx=OAMx, ry=OAMy+8.
+
+
+### Shell-editable physics position + custom warps (EDIT-2, 2026-12-18)
+- P1 physics position is WRAM-writable (probe edit2pos3/4, build 0452c473):
+  0x8010 = physX (OAMx+8), 0x8018 = physY (OAMy+24). Writes teleport
+  persistently; walking resumes coherently. Display regs 0x2320/0x2321 and
+  copies 0x8082/0x8084 are derived (write = no effect / 1-frame glitch).
+- Stock warp entry is ROM-cell-hardcoded (edit2probe A/B/C): erasing live
+  0x46/0x2a tiles does not stop stock warps; placing 0x46 tiles on ROM-normal
+  cells never triggers. Exit selection is live-tile sensitive (B exited at
+  TR (3,12) instead of BR (9,12) when all warp tiles were erased).
+- Writing physics onto a stock warp exit cell RE-TRIGGERS the ROM warp to its
+  pair (edit2pos4: BR write landed player at TL entry area). Stock warp cells
+  must be reserved in any custom-warp editor.
+- Stock RED delta measured: entry phys (56,80) -> exit (193,176), dy=96
+  (6 rows x 16px pitch). Shell custom-warp mechanism proven (edit2warp):
+  zone-detect on physics vs cell center (16c+16, 16r+32), |dx|<=24, |dy|<=16,
+  write partner center, 45f immunity -> exact landing, walk-off coherent,
+  no bounce. Shipped editor: src/bb_gimmicks.js (P1 only; other seats'
+  physics fields unmapped).
