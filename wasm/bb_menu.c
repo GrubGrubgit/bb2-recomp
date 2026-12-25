@@ -710,8 +710,20 @@ static void m_redraw(void) {
 }
 
 
+static int seatDefaultsDone;
 static void arm_takeover(void) {
   unsigned w;
+  /* First takeover only: default P2-P4 to COM (latch 1). Stock battle
+     expectation is 1 human vs CPUs; all-zero latch = 4 MAN, which left
+     CPU bombers frozen in the shipped page (owner playtest 2026-12-25).
+     Once-flag so a deliberate all-MAN choice survives menu re-entry. */
+  if (!seatDefaultsDone) {
+    seatDefaultsDone = 1;
+    ram_set(W_SEAT0, 0u);
+    ram_set(W_SEAT0 + 2u, 1u);
+    ram_set(W_SEAT0 + 4u, 1u);
+    ram_set(W_SEAT0 + 6u, 1u);
+  }
   if (gbomSuppressed) { ram_set(W_GBOM, gbV & 1u); ram_set(W_GBOM_SH, gbV & 1u); gbomSuppressed = 0u; }
   takeover = 1; stable = 0; mylock = 0; tk_frames = 0; sel = 0;
   page = 0u; prow[0] = 0u; prow[1] = 0u; prow[2] = 0u; prow[3] = 0u; prow[4] = 0u; prow[5] = 0u;
