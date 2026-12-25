@@ -527,17 +527,63 @@
       window.__bbPadWanted = function () { return padWanted; };
     } catch (e) { setTouchVisible(padWanted); }
     if (touchPad) touchPad.querySelectorAll('[data-pad]').forEach(function (b) {
+      if (b.closest && b.closest('#tDir')) return; // D-pad: sliding zone below
       var name = b.getAttribute('data-pad');
       var bit = TOUCH_BITS[name] || 0;
-      var on = function (e) { e.preventDefault(); b.classList.add('pressed'); touchMask |= bit; };
+      var on = function (e) {
+        e.preventDefault();
+        // Release implicit capture so sliding onto a neighbouring button
+        // fires its pointerenter (tracked below) instead of staying captured.
+        try { if (e.pointerId !== undefined) b.releasePointerCapture(e.pointerId); } catch (err) {}
+        b.classList.add('pressed'); touchMask |= bit;
+      };
+      var onEnter = function (e) { if (e.buttons) on(e); };
       var off = function (e) { e.preventDefault(); b.classList.remove('pressed'); touchMask &= ~bit; };
       b.addEventListener('pointerdown', on);
+      b.addEventListener('pointerenter', onEnter);
       b.addEventListener('pointerup', off);
       b.addEventListener('pointercancel', off);
       b.addEventListener('pointerleave', off);
-      b.addEventListener('lostpointercapture', off);
       b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     });
+    // D-pad as one sliding zone: capture on the grid, direction(s) from
+    // offset-to-centre. Thumb slides across buttons AND the centre pivot
+    // switch cleanly; resting on the pivot = neutral. (Owner playtest:
+    // per-button touches felt dead and fell through to the page below.)
+    var tDir = touchPad ? touchPad.querySelector('#tDir') : null;
+    if (tDir) {
+      var DIRMASK = 0x10 | 0x20 | 0x40 | 0x80;
+      var dirBtns = {};
+      tDir.querySelectorAll('[data-pad]').forEach(function (b) { dirBtns[b.getAttribute('data-pad')] = b; });
+      var dirPointer = null;
+      function dirPaint(bits) {
+        touchMask = (touchMask & ~DIRMASK) | bits;
+        if (dirBtns.up) dirBtns.up.classList.toggle('pressed', !!(bits & 0x10));
+        if (dirBtns.down) dirBtns.down.classList.toggle('pressed', !!(bits & 0x20));
+        if (dirBtns.left) dirBtns.left.classList.toggle('pressed', !!(bits & 0x40));
+        if (dirBtns.right) dirBtns.right.classList.toggle('pressed', !!(bits & 0x80));
+      }
+      function dirFromXY(x, y) {
+        var r = tDir.getBoundingClientRect();
+        var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+        var dead = Math.min(r.width, r.height) * 0.08;
+        var bits = 0;
+        if (Math.abs(dx) > dead) bits |= dx < 0 ? 0x40 : 0x80;
+        if (Math.abs(dy) > dead) bits |= dy < 0 ? 0x10 : 0x20;
+        dirPaint(bits);
+      }
+      tDir.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); dirPointer = e.pointerId;
+        try { tDir.setPointerCapture(e.pointerId); } catch (err) {}
+        dirFromXY(e.clientX, e.clientY);
+      });
+      tDir.addEventListener('pointermove', function (e) { if (e.pointerId === dirPointer) { e.preventDefault(); dirFromXY(e.clientX, e.clientY); } });
+      var dirEnd = function (e) { if (e.pointerId === dirPointer) { dirPointer = null; dirPaint(0); } };
+      tDir.addEventListener('pointerup', dirEnd);
+      tDir.addEventListener('pointercancel', dirEnd);
+      tDir.addEventListener('lostpointercapture', dirEnd);
+      tDir.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
   } catch (e) {}
 
   // ---- gamepad status ----

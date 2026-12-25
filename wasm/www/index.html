@@ -42,19 +42,19 @@
   select { padding:8px 10px; border-radius:8px; max-width:300px; background:#222; color:#eee; border:1px solid #666; }
   #touchPad { position:fixed; left:0; right:0; bottom:0; z-index:50; pointer-events:none; padding:8px 10px calc(10px + env(safe-area-inset-bottom)); display:none; justify-content:space-between; align-items:flex-end; gap:8px; background:none; border-top:none; }
   #touchPad.on { display:flex; }
-  .tCluster { display:grid; gap:8px; pointer-events:none; }
-  .tSide { display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; }
-  #tDir { grid-template-columns:repeat(3, 56px); grid-template-rows:repeat(3, 56px); gap:0; }
+  .tCluster { display:grid; gap:8px; pointer-events:auto; }
+  .tSide { display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:auto; }
+  #tDir { grid-template-columns:repeat(3, 56px); grid-template-rows:repeat(3, 56px); gap:0; touch-action:none; }
   #tDir .tBtn { border-radius:0; background:rgba(60,60,60,0.9); margin:-0.5px; }
   #tDir .dUp { border-radius:12px 12px 0 0; }
   #tDir .dLeft { border-radius:12px 0 0 12px; }
   #tDir .dRight { border-radius:0 12px 12px 0; }
   #tDir .dDown { border-radius:0 0 12px 12px; }
-  #tDir .dPivot { width:56px; height:56px; margin:-0.5px; background:rgba(60,60,60,0.9); border:1px solid #888; box-sizing:border-box; position:relative; }
+  #tDir .dPivot { width:56px; height:56px; margin:-0.5px; pointer-events:auto; background:rgba(60,60,60,0.9); border:1px solid #888; box-sizing:border-box; position:relative; }
   #tDir .dPivot::after { content:""; position:absolute; left:50%; top:50%; width:22px; height:22px; transform:translate(-50%,-50%); border-radius:50%; background:rgba(160,160,160,0.5); }
   #tBtn { grid-template-columns:repeat(3, 62px); grid-template-rows:repeat(3, 62px); gap:2px; }
   #tSys { grid-template-columns:repeat(2, 68px); gap:8px; align-self:center; }
-  .tBtn { pointer-events:auto; border-radius:50%; border:2px solid #888; background:rgba(60,60,60,0.55); color:#fff; font-size:20px; touch-action:none; user-select:none; -webkit-user-select:none; box-sizing:border-box; width:62px; height:62px; }
+  .tBtn { pointer-events:auto; border-radius:38%; border:2px solid #888; background:rgba(60,60,60,0.55); color:#fff; font-size:20px; touch-action:none; user-select:none; -webkit-user-select:none; box-sizing:border-box; width:62px; height:62px; }
   .tBtn.pressed { background:rgba(200,200,80,0.75); }
   .tShoulder { width:132px; height:44px; border-radius:12px; font-size:18px; font-weight:bold; }
   .tSmall { width:68px; height:44px; border-radius:22px; font-size:13px; }
