@@ -600,6 +600,13 @@ static void m_redraw(void) {
   if (stage > 9u) stage = 9u;
   char vb[8];
   for (n = 0u; n < (unsigned)(M_PW * M_PH); n++) m_px[n] = 0u;
+  /* Unified opaque panel behind every custom page: PG4/PG5 had this fill,
+     PG1-PG3 drew bare text over the animated road (owner playtest). */
+  { unsigned fx, fy;
+    for (fy = 0u; fy < 45u; ++fy)
+      for (fx = 8u; fx < 152u; ++fx)
+        m_px[fy * M_PW + fx] = 0x94a5u;
+  }
   if (page == 0u) {
     m_text(16, 2, "SEATS", M_LIT);
     for (s = 0; s < 4; s++) {
@@ -628,10 +635,7 @@ static void m_redraw(void) {
   }
   if (page == 5u) {
     static const char *const names5[] = {"MODE", "AWARD", "KIND", "CYCLE", "P1", "P2", "P3", "P4", "SLOT T", "SLOT TR", "SLOT BR", "SLOT B", "SLOT BL", "SLOT TL"};
-    unsigned row = prow[5], first = row < 3u ? 0u : row - 2u, x, y, i;
-    for (y = 0; y < 45u; ++y)
-      for (x = 8u; x < 152u; ++x)
-        m_px[y * M_PW + x] = 0x94a5u;
+    unsigned row = prow[5], first = row < 3u ? 0u : row - 2u, i;
     for (i = first; i < first + 3u && i < 14u; ++i) {
       unsigned color = i == row ? M_ACC : M_LIT;
       int line = 2 + 11 * (int)(i-first);
@@ -652,10 +656,7 @@ static void m_redraw(void) {
     static const char *const rates[] = {"STOCK", "OFF", "HALF", "2X"};
     static const char *const weights[] = {"OFF", "1X", "2X"};
     static const char *const names[] = {"RATE", "BOMB UP", "FIRE UP", "SPEED UP", "FULL FIRE", "KICK", "PUNCH", "PWR BOMB", "MAX BOMB", "SKULL"};
-    unsigned row = prow[4], first = row < 3u ? 0u : row - 2u, x, y, i;
-    for (y = 0; y < 45u; ++y)
-      for (x = 8u; x < 152u; ++x)
-        m_px[y * M_PW + x] = 0x94a5u;
+    unsigned row = prow[4], first = row < 3u ? 0u : row - 2u, i;
     for (i = first; i < first + 3u; ++i) {
       unsigned color = i == row ? M_ACC : M_LIT;
       int line = 2 + 11 * (int)(i-first);
@@ -675,7 +676,7 @@ static void m_redraw(void) {
     }
     return;
   }
-  {
+  if (page == 2u) {
     static const char *const names2[] = {"COUNT", "SPEED", "RANGE", "KICK", "PUNCH", "GBOMB"};
     unsigned row = prow[2], first = row < 3u ? 0u : row - 2u, i;
     for (i = first; i < first + 3u && i < 6u; ++i) {
@@ -695,6 +696,8 @@ static void m_redraw(void) {
       }
       m_text(80, line, val, color);
     }
+    m_text(16, 35, "PG2 BOMBS L R", M_LIT);
+    return;
   }
   if (page == 3u) {
     m_text(16, 2, "BLOCKS", (prow[3] == 0u) ? M_ACC : M_LIT);
@@ -706,7 +709,6 @@ static void m_redraw(void) {
     m_text(16, 35, "PG3 ARENA L R", M_LIT);
     return;
   }
-  m_text(16, 35, "PG2 BOMBS L R", M_LIT);
 }
 
 
