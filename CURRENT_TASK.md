@@ -1229,3 +1229,6 @@ Docs: arena_format Arena 9 paragraph rewritten; shipped census (src/bb_gimmicks.
 
 ## Owner playtest round 1 fixes 2026-12-25 (diag in-page; ae4db60 + docs commit)
 CPUs frozen: seat latch defaults [0,0,0,0]=all MAN; arm_takeover now presets [0,1,1,1] (P2-P4 COM) once per instance. Verified in-page: defaults move, toggles still work. Wasm rebuilt 723103 cae26045 (out+www). P1 stuck-after-bomb not reproduced (shell keyboard path + native both move/retreat; spawn corridor east=soft, south=hard explains no-move into walls). Hint controls line ships in index.html (workspace).
+
+## EX SETUP pages cleanup 2026-12-25 (cc9f3ba..e98230c)
+Owner playtest: pages inconsistent backgrounds, one page mangled. PG3 double-draw fixed (PG2 names2 block was fallthrough into PG3 rows). Unified opaque strip fill (0x94a5) on all pages. PG1+: cover object over stock panel + strip moved up into panel place (y36), strip order1 wins over cover order2 (composer: order==0 skipped, lower order overwrites). PG0 unchanged (stock panel + strip below). Verified screenshots PG0-PG5 in-page. Wasm final 723415 sha 6a441fe6. Touch pad fix same day: 6e7d48b.
