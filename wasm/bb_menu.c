@@ -586,7 +586,7 @@ static void m_show(void) {
   m_obj.priority = 3u;
   m_obj.math = 0u;
   m_obj.oamSlot = 0u;
-  m_obj.order = 2u; /* strip above cover (order 1) where they overlap */
+  m_obj.order = 1u; /* strip wins over cover (order 2): lower order overwrites */
   m_obj.pixels = m_px;
   /* PG1+: also cover the stock panel (its rows duplicate or predate the
      custom page) with the same opaque panel colour, so every custom
@@ -599,7 +599,7 @@ static void m_show(void) {
   m_coverObj.priority = 3u;
   m_coverObj.math = 0u;
   m_coverObj.oamSlot = 0u;
-  m_coverObj.order = 1u; /* composer skips order==0 objects */
+  m_coverObj.order = 2u; /* composer skips order==0; lower order wins, strip is 1 */
   m_coverObj.pixels = m_coverPx;
   if (!coverFilled) {
     unsigned ci;
