@@ -420,6 +420,10 @@ static void restore_rows(void) {
 
 static unsigned short m_px[M_PW * M_PH];
 static PpuExtraObject m_obj;
+static PpuExtraObject m_coverObj;
+static PpuExtraObject m_both[2];
+static unsigned short m_coverPx[240 * 132];
+static int coverFilled;
 
 static const char *M_G[35][8] = {
 { /* 0 space */
@@ -584,7 +588,28 @@ static void m_show(void) {
   m_obj.oamSlot = 0u;
   m_obj.order = 1u;
   m_obj.pixels = m_px;
-  PpuSetExtraObjects(g_ppu, &m_obj, 1u);
+  /* PG1+: also cover the stock panel (its rows duplicate or predate the
+     custom page) with the same opaque panel colour, so every custom
+     page is one clean menu. PG0 keeps the stock panel: rows stay live. */
+  m_coverObj.x = 8;
+  m_coverObj.y = 22;
+  m_coverObj.width = 240u;
+  m_coverObj.height = 132u;
+  m_coverObj.stride = 240u;
+  m_coverObj.priority = 3u;
+  m_coverObj.math = 0u;
+  m_coverObj.oamSlot = 0u;
+  m_coverObj.order = 0u;
+  m_coverObj.pixels = m_coverPx;
+  if (!coverFilled) {
+    unsigned ci;
+    coverFilled = 1;
+    for (ci = 0u; ci < 240u * 132u; ci++) m_coverPx[ci] = 0x94a5u;
+  }
+  m_both[0] = m_coverObj;
+  m_both[1] = m_obj;
+  if (page > 0u) PpuSetExtraObjects(g_ppu, m_both, 2u);
+  else PpuSetExtraObjects(g_ppu, &m_obj, 1u);
 }
 
 static void m_hide(void) {
@@ -1272,4 +1297,5 @@ void bb_menu_postsim(void) {
   if (!takeover) { round_service(); prize_tick(); return; }
   tk_frames++;
   m_redraw();
+  m_show();
 }
