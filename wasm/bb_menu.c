@@ -579,14 +579,14 @@ static void m_text(int x0, int y0, const char *s, unsigned color) {
 static void m_show(void) {
   if (!g_ppu) return;
   m_obj.x = (int32_t)M_PX;
-  m_obj.y = (int32_t)M_PY;
+  m_obj.y = (int32_t)(page > 0u ? 36 : M_PY); /* PG1+: text sits in stock panel place */
   m_obj.width = (uint16_t)M_PW;
   m_obj.height = (uint16_t)M_PH;
   m_obj.stride = (uint16_t)M_PW;
   m_obj.priority = 3u;
   m_obj.math = 0u;
   m_obj.oamSlot = 0u;
-  m_obj.order = 1u;
+  m_obj.order = 2u; /* strip above cover (order 1) where they overlap */
   m_obj.pixels = m_px;
   /* PG1+: also cover the stock panel (its rows duplicate or predate the
      custom page) with the same opaque panel colour, so every custom
@@ -594,7 +594,7 @@ static void m_show(void) {
   m_coverObj.x = 8;
   m_coverObj.y = 22;
   m_coverObj.width = 240u;
-  m_coverObj.height = 132u;
+  m_coverObj.height = 128u;
   m_coverObj.stride = 240u;
   m_coverObj.priority = 3u;
   m_coverObj.math = 0u;
