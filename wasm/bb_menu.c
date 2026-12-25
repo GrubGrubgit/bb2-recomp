@@ -599,7 +599,7 @@ static void m_show(void) {
   m_coverObj.priority = 3u;
   m_coverObj.math = 0u;
   m_coverObj.oamSlot = 0u;
-  m_coverObj.order = 0u;
+  m_coverObj.order = 1u; /* composer skips order==0 objects */
   m_coverObj.pixels = m_coverPx;
   if (!coverFilled) {
     unsigned ci;
