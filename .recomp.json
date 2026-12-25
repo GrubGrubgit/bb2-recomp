@@ -26,5 +26,5 @@
     "Two-browser netplay soak testing",
     "Cross-browser and touch-device testing"
   ],
-  "notes": "Battle mode runs start to finish in the browser with a user-supplied USA ROM (no ROM or assets ship; the dump stays local, optionally IndexedDB-cached): title/setup flow, 5-seat multitap seats, keyboard/gamepad/touch input, rollback netplay core (verified headless/loopback; live two-browser gate still pending) and in-browser editors for arenas, collision packs, graphics, powerups and stage gimmicks. Story mode is not the focus yet."
+  "notes": "Status 'playable' is scoped to battle mode, which runs start to finish in the browser with a user-supplied USA ROM (no ROM or assets ship; the dump stays local, optionally IndexedDB-cached): title/setup flow, 5-seat multitap seats, keyboard/gamepad/touch input, rollback netplay core (verified headless/loopback; live two-browser gate still pending) and in-browser editors for arenas, collision packs, graphics, powerups and stage gimmicks. The project as a whole remains in active development: story mode is not the focus yet, and maintainer playtest of the shipped web page is still pending."
 }
