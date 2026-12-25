@@ -282,6 +282,12 @@
   }
 
 
+  function refreshMem() {
+    if (!ex || !ex.memory) return;
+    mem8 = new Uint8Array(ex.memory.buffer);
+    mem32 = new Uint32Array(ex.memory.buffer);
+  }
+
   async function loadWasmInstance() {
     if (!romBytes) return -9;
     status('Loading bb2.wasm…');
@@ -313,10 +319,6 @@
     var inst = new WebAssembly.Instance(mod, { env: env });
     ex = inst.exports;
     if (ex.__wasm_call_ctors) ex.__wasm_call_ctors();
-    function refreshMem() {
-      mem8 = new Uint8Array(ex.memory.buffer);
-      mem32 = new Uint32Array(ex.memory.buffer);
-    }
     refreshMem();
     var romPtr = ex.malloc(romBytes.length + 64);
     refreshMem();
